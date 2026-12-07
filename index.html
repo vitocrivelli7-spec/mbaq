@@ -1095,7 +1095,7 @@ function tutUpdate(dt, h, px) {
 }
 const enTm = e => e.type === 'bomb' ? 1.6 : e.type === 'proj' ? 2.2 : 0;   // el primer ataque llega enseguida al entrar en la zona
 function buildEnemies() {
-  S.en = REPLAY ? [] : ENM.map(e => { const s = IMG['en_' + e.spr], x0 = POS[e.year] + (e.dx || EN_DX); return Object.assign({}, e, {x: x0, x0, dir: -1, hw: s.w * 5 * .72 * enK(e.spr), hh: s.h * 10 * enK(e.spr) - 8, tm: enTm(e), b: [], m: []}); });
+  S.en = [] || ENM.map(e => { const s = IMG['en_' + e.spr], x0 = POS[e.year] + (e.dx || EN_DX); return Object.assign({}, e, {x: x0, x0, dir: -1, hw: s.w * 5 * .72 * enK(e.spr), hh: s.h * 10 * enK(e.spr) - 8, tm: enTm(e), b: [], m: []}); });
 }
 function enHome() { tutHome(); S.grace = Math.max(S.grace || 0, 1); for (const e of S.en) { e.x = e.x0; e.dir = -1; e.tm = enTm(e); e.b = []; e.m = []; } }
 const DEATH_T = {'Soldado realista': 'Te ha Atrapado un Soldado!', 'El derrumbe': 'Te ha Aplastado un Derrumbe!', 'Camión militar': 'Te ha Atropellado un Camión!', 'Bomba naval': 'Te ha Alcanzado una Bomba!', 'La Triple A': 'Te ha Atrapado la Triple A!', 'Misil': 'Te ha Alcanzado un Misil!', 'El Falcon': 'Te ha Atropellado un Falcon!', 'Antidisturbios': 'Te han Atrapado los Antidisturbios!'};
@@ -1172,10 +1172,170 @@ function respawn(year) {   // volvés a empezar desde el último personaje o edi
   S.x = Math.min(WORLD_MAX, S.ck ? S.ck.x + 160 : POS[year] + 190); S.mv = false; S.jt = 0; S.face = -1; ptr = null;
   bgCur = eraAt(S.x); bgPrev = null; bgT = 1; YR.cur = bgCur; YR.prev = null; YR.t = 1; bgSat = satAt(S.x);
   HIT.t = -1; S.lastUp = T; enHome(); S.grace = 1.5;
+  if (expRespawn(year)) { bgCur = eraAt(S.x); bgSat = satAt(S.x); }
 }
+// ===== 0.3.8: EXPERIENCIAS DE PLAZA DE MAYO =====
+// En cuatro épocas la línea del tiempo se vuelve un juego: el fondo pasa a celeste #A2DBFF (con la grilla a la vista),
+// aparece un cartel con la consigna y no podés seguir hasta superarlo. Si perdés, volvés a empezar esa experiencia.
+const EXP_BG = '#A2DBFF', EXP_NEED = 6;
+const EXPS = {
+  '1810': {kind: 'walk', t: '1806 · Invasiones inglesas', d: 'Saltá a los soldados ingleses que avanzan por la plaza', foes: [{spr: 'ingles', sp: 150, name: 'Soldado inglés'}]},
+  '1955': {kind: 'bomb', t: '1955 · Bombardeo a Plaza de Mayo', d: 'Esquivá las bombas que caen desde el cielo', name: 'Bomba naval'},
+  '1974': {kind: 'walk', t: '1976 · Dictadura militar', d: 'Esquivá a los militares y a los autos verdes', foes: [{spr: 'milico', sp: 140, name: 'Militar'}, {spr: 'falcon', sp: 290, name: 'El Falcon'}]},
+  '2001': {kind: 'gas', t: '2001 · Cacerolazo', d: 'Saltá y atajá las bombas de gas antes de que toquen el piso', name: 'Gas lacrimógeno'},
+};
+const EXP_INFO = {
+  'Soldado inglés': 'En 1806 y 1807 tropas británicas invadieron Buenos Aires. Los vecinos y las milicias criollas las resistieron y las expulsaron: fue un paso hacia la Revolución de Mayo.',
+  'Bomba naval': 'El 16 de junio de 1955 aviones de la Marina bombardearon la Plaza de Mayo y sus alrededores. Murieron más de 300 personas, casi todas civiles.',
+  'Militar': 'El 24 de marzo de 1976 las Fuerzas Armadas derrocaron al gobierno e iniciaron la dictadura más sangrienta de la historia argentina.',
+  'El Falcon': 'Los Ford Falcon verdes, sin patente, se asociaron con los secuestros de la dictadura entre 1976 y 1983.',
+  'Gas lacrimógeno': 'El 19 y 20 de diciembre de 2001 miles de personas salieron con cacerolas. La policía reprimió con gases y balas; murieron decenas de personas y De la Rúa renunció.',
+};
+const EXP_TITLE = {'Soldado inglés': '¡Te atrapó un soldado inglés!', 'Bomba naval': '¡Te alcanzó una bomba!', 'Militar': '¡Te atrapó un militar!', 'El Falcon': '¡Te atropelló un Falcon!', 'Gas lacrimógeno': '¡El gas llenó la plaza!'};
+Object.assign(ENSPR, {
+  ingles: ["..KKK..", ".KKKKK.", "..SSS..", "..SKS..", ".RPRPR.", "RRPRPRR", "SRRRRRS", ".PPPPP.", ".PP.PP.", ".KK.KK."],
+  milico: ["..ZZZ..", ".ZZZZZ.", "..SSS..", "..SKS..", ".OOOOO.", "OOOOOOO", "SOOOOOS", ".OOOOO.", ".OO.OO.", ".KK.KK."],
+  gas: ["..E..", ".EEE.", "GGGGG", "GYYYG", "GGGGG", "GGGGG", ".GGG."],
+  cacA: ["EEE....", "EEE.MM.", ".S.MMMM", ".S.SSS.", ".SVVVVV", "...VVV.", "...VVV.", "...N.N.", "...K.K."],
+  flagA: ["LLLLL..", "PPYPP..", "LLLLL..", "E..MMM.", "E..SSS.", "ESVVVVS", "E..VVV.", "...N.N.", "...K.K."],
+});
+for (const k of ['ingles', 'milico', 'gas', 'cacA', 'flagA']) IMG['en_' + k] = mkSprite(ENSPR[k]);
+EK_KEYS.push('ingles', 'milico');
+const X = {y: null, n: 0, t0: -9, list: [], tm: 0, fail: -1, done: -9, doneT: '', passed: new Set(), k: 0, bgk: 0, crowd: -9, seq: 0};
+const expZone = y => ({lo: POS[y] - 262, hi: y === '1810' ? POS[y] - 40 : POS[y] + 262});   // en 1810 empieza después de Saavedra (el tutorial te pide hablarle)
+const expOn = () => X.y && !X.passed.has(X.y);
+function expReset(y) { Object.assign(X, {y, n: 0, t0: T, list: [], tm: -1.4, fail: -1, seq: 0}); }
+function expStart(y) { expReset(y); for (const f of (EXPS[y].foes || [{name: EXPS[y].name}])) if (!FOE.has(f.name)) { FOE.add(f.name); foeSave(); } if (y === '2001') X.crowd = T; }
+function expDie(name) {
+  if (S.dead) return;
+  DEATH = {t: T, name, year: X.y, back: null, exp: true, info: EXP_INFO[name] || '', title: EXP_TITLE[name] || ('¡Te alcanzó ' + name + '!')};
+  S.dead = X.y; ptr = null; keys.ArrowLeft = keys.ArrowRight = keys.a = keys.d = false; S.mv = false;
+}
+function expPass() {
+  const camX = Math.round(S.x - SCX);
+  for (const f of X.list) if (f.spr && Math.abs(f.x - S.x) < 380) ghostAdd(f.spr, f.x, true, 1, GY - IMG['en_' + f.spr].h * 10 * enK(f.spr));
+  X.passed.add(X.y); X.done = T; X.doneT = EXPS[X.y].t.split(' · ')[1]; X.list = []; X.y = null;
+}
+function expUpdate(dt, h, px) {   // se llama después de mover al personaje
+  const era = eraAt(S.x), E = EXPS[era];
+  if (!E || X.passed.has(era)) { if (X.y && X.y !== era) X.y = null; return; }
+  const z = expZone(era);
+  if (S.x > z.hi) { if (X.y === era) X.y = null; return; }   // volviste para atrás, afuera de la experiencia
+  if (X.y !== era) expStart(era);
+  if (S.x < z.lo) S.x = z.lo;   // no se puede seguir hasta superarla
+  if (X.fail >= 0) { if (T - X.fail > 1.3) expDie(E.name); return; }
+  if (T - X.t0 < 1.6) return;   // un respiro mientras se lee la consigna
+  X.tm += dt;
+  if (E.kind === 'walk') {
+    if (X.tm > 0 && X.seq < EXP_NEED) {   // vienen de a uno desde adelante (la izquierda), hacia vos
+      const f = E.foes[X.seq % E.foes.length], s = IMG['en_' + f.spr], k = enK(f.spr);
+      X.list.push({spr: f.spr, name: f.name, sp: f.sp, x: S.x - (f.sp > 200 ? 330 : 250), hw: s.w * 5 * .72 * k, hh: s.h * 10 * k - 8, ok: false});
+      X.seq++; X.tm = -(1.25 + hash(X.seq, 3, 9) * .7) - (f.sp > 200 ? .3 : 0);
+    }
+    for (const f of X.list) {
+      f.x += f.sp * dt;
+      if (!f.ok && Math.abs(S.x - f.x) < f.hw + 14 && h < f.hh) { expDie(f.name); return; }
+      if (!f.ok && f.x > S.x + f.hw + 16) { f.ok = true; X.n++; }
+    }
+    X.list = X.list.filter(f => f.x < S.x + 320);
+  } else if (E.kind === 'bomb') {
+    if (X.tm > 0 && X.seq < EXP_NEED) { X.tm = -1.35; X.seq++; const bx = Math.max(z.lo, Math.min(z.hi, S.x + (S.mv ? S.face * SPEED * (EN_FALL + .5) : 0))); X.list.push({x: Math.round(bx / 10) * 10, t: -.5, ok: false}); }
+    for (const b of X.list) {
+      b.t += dt;
+      if (b.t >= EN_FALL && b.t < EN_FALL + EN_BOOM && Math.abs(S.x - b.x) < 58 && h < 45) { expDie(E.name); return; }
+      if (!b.ok && b.t >= EN_FALL + EN_BOOM) { b.ok = true; X.n++; }
+    }
+    X.list = X.list.filter(b => b.t < EN_FALL + .5);
+  } else if (E.kind === 'gas') {   // de a una: cae una bomba de gas cerca tuyo; saltá y atajala en el aire
+    if (!X.list.length && X.tm > 0 && X.n < EXP_NEED) { X.seq++; const off = (hash(X.seq, 5, 7) - .5) * 260; X.list.push({x: Math.round(Math.max(z.lo + 20, Math.min(z.hi - 20, S.x + off)) / 10) * 10, t: 0, TF: 2.5 - Math.min(.6, X.n * .1)}); }
+    for (const g of X.list) {
+      g.t += dt; const hc = 430 * (1 - g.t / g.TF);
+      if (h > 12 && Math.abs(S.x - g.x) < 42 && hc < h + 105 && hc + 60 > h) { g.got = T; X.n++; X.tm = -.6; }
+      else if (hc <= 0) { X.fail = T; X.list = []; return; }
+    }
+    X.list = X.list.filter(g => !g.got);
+  }
+  if (X.n >= EXP_NEED && (E.kind !== 'bomb' || !X.list.length)) expPass();
+}
+function expBack() {   // el fondo de la experiencia: celeste plano con la grilla bien a la vista; entra y sale de a cuadraditos
+  const on = !!expOn(), dt = Math.min(.1, Math.max(0, T - (X.bgT || T))); X.bgT = T;
+  X.bgk = on ? Math.min(1, X.bgk + dt / .6) : Math.max(0, X.bgk - dt / .6);
+  if (X.bgk <= 0) return;
+  const hh = H + PDY;
+  ctx.save();
+  if (X.bgk < 1) { ctx.beginPath(); for (let r = 0; r < hh / 10; r++) for (let c = 0; c < COLS; c++) if (hash(c, r, 31) < X.bgk) ctx.rect(c * 10, r * 10, 10, 10); ctx.clip(); }
+  ctx.fillStyle = EXP_BG; ctx.fillRect(0, 0, W, hh);
+  ctx.strokeStyle = 'rgba(38,48,252,.16)'; ctx.lineWidth = .6; ctx.beginPath();
+  for (let x = 0.5; x <= W; x += 10) { ctx.moveTo(x, 0); ctx.lineTo(x, hh); }
+  for (let y = 0.5; y <= hh; y += 10) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke(); ctx.restore();
+}
+function expCrowd(camX) {   // 2001: se te suma gente con cacerolas y banderas, que camina detrás tuyo
+  if (bgCur !== '2001' && !(X.y === '2001')) return;
+  const p = clamp01((T - X.crowd) / 1.2); if (p <= 0) return;
+  const k = .6;
+  for (let i = 0; i < 6; i++) {
+    const s = IMG[i % 2 ? 'en_flagA' : 'en_cacA'], x = SCX + 52 + i * 26 + (i % 2) * 6, bob = RM ? 0 : (Math.floor(T * 5 + i) % 2) * 2;
+    if (hash(i, 1, 4) > p) continue;
+    ctx.save(); ctx.translate(Math.round(x), 0); ctx.scale(-1, 1); drawSpr(s, -s.w * 5 * k, Math.round(GY - s.h * 10 * k - bob - (i % 3) * 2), k); ctx.restore();
+  }
+}
+function expDraw(camX) {
+  const E = X.y && EXPS[X.y];
+  expCrowd(camX);
+  if (!E) return;
+  if (E.kind === 'walk') for (const f of X.list) {
+    const sx = f.x - camX; if (sx < -150 || sx > W + 150) continue;
+    const s = IMG['en_' + f.spr], k = enK(f.spr), y = GY - s.h * 10 * k - (RM ? 0 : (Math.floor(T * 8) % 2) * 2);
+    ctx.save(); ctx.translate(Math.round(sx), 0); ctx.scale(-1, 1); drawSpr(s, -s.w * 5 * k, Math.round(y), k); ctx.restore();
+  }
+  else if (E.kind === 'bomb') for (const b of X.list) {
+    const bx = Math.round(b.x - camX);
+    if (b.t < EN_FALL + .1 && Math.floor(T * 5) % 2) { ctx.fillStyle = '#c8362c'; ctx.strokeStyle = '#000'; ctx.lineWidth = .4; for (let i = -3; i < 3; i++) for (let j = 1; j < 3; j++) { ctx.fillRect(bx + i * 10, GY - j * 10, 10, 10); ctx.strokeRect(bx + i * 10 + .2, GY - j * 10 + .2, 9.6, 9.6); } }
+    if (b.t < EN_FALL + .3) { const pl = IMG.en_avion, px = Math.round(b.x - 420 * b.t - camX - pl.w * 5); if (px > -160 && px < W + 40) drawSpr(pl, px, 130 + PDY, 1); }
+    if (b.t >= 0 && b.t < EN_FALL) { const f = IMG.en_bomba; drawSpr(f, bx - 15, Math.round(150 + PDY + (GY - 40 - 150 - PDY) * (b.t / EN_FALL)), 1); }
+    else if (b.t >= EN_FALL && b.t < EN_FALL + EN_BOOM) {
+      const rows = [[1, '#e8c468'], [3, '#e0832b'], [5, '#c8362c'], [7, '#c8362c']];
+      ctx.strokeStyle = '#000'; ctx.lineWidth = .4;
+      rows.forEach(([n, col], r) => { for (let i = 0; i < n; i++) { if (hash(i, r, Math.floor(T * 14)) < .15) continue; const x = bx - n * 5 + i * 10, y = GY - 40 + r * 10; ctx.fillStyle = col; ctx.fillRect(x, y, 10, 10); ctx.strokeRect(x + .2, y + .2, 9.6, 9.6); } });
+    }
+  }
+  else if (E.kind === 'gas') for (const g of X.list) {
+    const s = IMG.en_gas, sx = Math.round(g.x - camX), hc = 430 * (1 - g.t / g.TF), y = Math.round(GY - hc - s.h * 10);
+    ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = '#e4e7ea';   // estela de humo
+    for (let i = 1; i < 6; i++) { const yy = y - i * 12, xx = sx - 10 + Math.round((hash(i, Math.floor(T * 6), 5) - .5) * 14); if (yy > 0) ctx.fillRect(Math.round(xx / 5) * 5, yy, 10 + (i % 2) * 5, 10); }
+    ctx.restore(); drawSpr(s, sx - s.w * 5, y, 1);
+    ctx.fillStyle = Math.floor(T * 6) % 2 ? '#c8362c' : '#e0832b'; ctx.fillRect(sx - 15, GY - 10, 30, 10);   // dónde va a caer
+  }
+}
+function expHud() {   // en pantalla (sin la escena subida): consigna, avance y el gas que llena todo
+  const E = X.y && EXPS[X.y];
+  if (E && !X.passed.has(X.y) && !(DEATH && T - DEATH.t < 5)) {
+    const a = T - X.t0, k = a < .3 ? a / .3 : 1;
+    ctx.save(); ctx.globalAlpha = k;
+    ytxtX(E.t.split(' · ')[0], SCX, 238, 25, '#080a3a', 'center');
+    ytxtX(E.t.split(' · ')[1], SCX, 268, 25, '#2630fc', 'center');
+    ctx.font = FONT(600, 14); wrap(E.d, 330).forEach((l, i) => txt(l, SCX, 296 + i * 20, 14, '#080a3a', 600));
+    const x0 = Math.round(SCX - EXP_NEED * 10);   // avance: un cuadradito por cada uno que superaste
+    for (let i = 0; i < EXP_NEED; i++) { const o = i < X.n; ctx.fillStyle = o ? '#2630fc' : '#ffffff'; ctx.fillRect(x0 + i * 20, 340, 14, 14); strokeIn(x0 + i * 20, 340, 14, .6, o ? '#161ec9' : '#7d8bb0'); }
+    ctx.restore();
+  }
+  const d = T - X.done;
+  if (d >= 0 && d < 2.4) { const k = d < .25 ? d / .25 : d > 1.8 ? (2.4 - d) / .6 : 1; ctx.save(); ctx.globalAlpha = k; ytxtX('¡Superaste', SCX, 250, 25, '#2630fc', 'center'); ytxtX(X.doneT + '!', SCX, 280, 25, '#2630fc', 'center'); ctx.restore(); }
+  if (X.fail >= 0) {   // la bomba tocó el piso: el gas llena la pantalla de a cuadraditos
+    const p = clamp01((T - X.fail) / 1.1);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const hh = hash(c, r, 47), dv = Math.abs(r - 69) / 87 * .5 + hh * .5; if (dv > p) continue; ctx.fillStyle = hh < .3 ? '#cfd4d8' : hh < .7 ? '#e4e7ea' : '#f4f5f6'; ctx.fillRect(c * 10, r * 10, 10, 10); }
+  }
+}
+function expRespawn(year) {   // perdiste: volvés al comienzo de esa misma experiencia
+  if (!EXPS[year] || X.passed.has(year)) return false;
+  S.x = expZone(year).hi - 12; expReset(year); X.fail = -1; return true;
+}
+ENM.length = 0;   // los villanos del resumen: los de las cuatro experiencias
+ENM.push({year: '1810', spr: 'ingles', name: 'Soldado inglés', info: EXP_INFO['Soldado inglés']}, {year: '1955', spr: 'avion', name: 'Bomba naval', info: EXP_INFO['Bomba naval']}, {year: '1974', spr: 'milico', name: 'Militar', info: EXP_INFO['Militar']}, {year: '1974', spr: 'falcon', name: 'El Falcon', info: EXP_INFO['El Falcon']}, {year: '2001', spr: 'gas', name: 'Gas lacrimógeno', info: EXP_INFO['Gas lacrimógeno']});
 const BAR = {v: 0, t: 0};
 let REPLAY = false; try { REPLAY = localStorage.getItem('mbaq-done') === '1'; } catch (_) {}   // si ya completaste la línea del tiempo, volvés a entrar sin obstáculos ni enemigos
-function resetGame() { finReset(); S.pa = new Set(); S.act = null; S.ck = null; END.met0 = new Set(DI.met); END.foe0 = new Set(FOE); S.grace = 1; HIT.t = -1; S.dead = null; DEATH = null; S.lastUp = T; buildEnemies(); buildTut(); S.x = REPLAY ? POS['1810'] + 200 : WORLD_MAX; S.mv = false; bgCur = REPLAY ? '1810' : 'tut'; bgPrev = null; bgT = 1; bgSat = 0; YR.cur = REPLAY ? '1810' : 'tut'; YR.prev = null; YR.t = 1; YR.since = 0; S.face = -1; S.jt = 0; S.walk = 0; S.seen = new Set(); hint = 0; buildNpcs(); }
+function resetGame() { X.passed = new Set(); X.y = null; X.fail = -1; finReset(); S.pa = new Set(); S.act = null; S.ck = null; END.met0 = new Set(DI.met); END.foe0 = new Set(FOE); S.grace = 1; HIT.t = -1; S.dead = null; DEATH = null; S.lastUp = T; buildEnemies(); buildTut(); S.x = REPLAY ? POS['1810'] + 200 : WORLD_MAX; S.mv = false; bgCur = REPLAY ? '1810' : 'tut'; bgPrev = null; bgT = 1; bgSat = 0; YR.cur = REPLAY ? '1810' : 'tut'; YR.prev = null; YR.t = 1; YR.since = 0; S.face = -1; S.jt = 0; S.walk = 0; S.seen = new Set(); hint = 0; buildNpcs(); }
 
 let ptr = null; const keys = {};
 function dirFromPtr() { const r = cv.getBoundingClientRect(); return (ptr.x - r.left) < r.width / 2 ? -1 : 1; }
@@ -1202,7 +1362,7 @@ function infoNext() {   // el botón con la pregunta: sigue la conversación
   if (info.step >= nScreens(info)) { infoBye(); return; }
   rev = T;
 }
-function openNpc(n) { S.idle = 0; info = {year: n.year, step: 0, intro: false, keys: [n.key]}; mode = 'info'; rev = T; ptr = null; }
+function openNpc(n) { if (expOn()) return; S.idle = 0; info = {year: n.year, step: 0, intro: false, keys: [n.key]}; mode = 'info'; rev = T; ptr = null; }
 function npcAt(e) {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
   let hit = null;
@@ -1290,6 +1450,7 @@ function update(dt) {
   const h = S.jt > 0 ? 4 * JH * (S.jt / JT) * (1 - S.jt / JT) : 0;
   tutUpdate(dt, h, px);
   enUpdate(dt, h);
+  expUpdate(dt, h, px);
   if (S.dead) { const y = S.dead; S.dead = null; respawn(y); return; }   // volvés a empezar en el año donde te alcanzaron, sin pantalla de por medio
   bgSat = satAt(S.x);
   const era = eraAt(S.x); if (era !== bgCur) { bgPrev = bgCur; bgCur = era; bgT = 0; }
@@ -1458,7 +1619,8 @@ function drawHit() {   // aviso de "te alcanzó": texto sobre la escena (Mondwes
   tl.forEach((l, i) => ytxt(l, SCX, 205 + i * 30, 25, nt ? '#ff7a70' : '#c8362c', 'center'));
   ctx.font = FONT(500, 14); const dl = wrap(DEATH.info, 340), y0 = 205 + (tl.length - 1) * 30 + 34;
   dl.forEach((l, i) => txt(l, SCX, y0 + i * 21, 14, nt ? '#fff' : '#080a3a', 500));
-  if (DEATH.back) txt('Volvés a empezar desde ' + DEATH.back, SCX, y0 + dl.length * 21 + 14, 14, nt ? '#9fd8ff' : '#2630fc', 700);
+  if (DEATH.exp) txt('Volvés a empezar la experiencia', SCX, y0 + dl.length * 21 + 14, 14, nt ? '#9fd8ff' : '#2630fc', 700);
+  else if (DEATH.back) txt('Volvés a empezar desde ' + DEATH.back, SCX, y0 + dl.length * 21 + 14, 14, nt ? '#9fd8ff' : '#2630fc', 700);
   ctx.restore();
 }
 
@@ -1512,7 +1674,7 @@ const DESC = {saavedra: 'Presidió la Primera Junta, el primer gobierno patrio, 
 function plzPanel() {   // como en la Catedral: al pasar a un personaje aparece arriba su nombre y, abajo, lo que pasó; abajo, la línea de progreso
   if (mode !== 'play' || PLX.t >= 0 || (DEATH && T - DEATH.t < 5) || tutStep() !== -1) return;
   const n = S.act, nt = NP >= .5, INK = nt ? '#fff' : '#080a3a';
-  if (n) { const a = clamp01((T - S.actT) / .35); ctx.save(); ctx.globalAlpha = a; lvText(LBL[n.key], DESC[n.key] || '', INK, INK, false); ctx.restore(); }
+  if (n && !expOn() && T - X.done > 2.4) { const a = clamp01((T - S.actT) / .35); ctx.save(); ctx.globalAlpha = a; lvText(LBL[n.key], DESC[n.key] || '', INK, INK, false); ctx.restore(); }
   const hk = clamp01(((S.idle || 0) - 4) / .5); ctx.save(); ctx.globalAlpha = 1 - hk * .85;
   progDots(ORDER.length, i => S.pa.has(ORDER[i]) || S.seen.has(ORDER[i]), 830); ctx.restore();
 }
@@ -1523,7 +1685,7 @@ function progDots(n, on, y) {   // la línea de progreso, siempre igual: cuadrad
 function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tiempo, sin enemigos ni tu personaje en el medio); zk: el personaje que habla (no se dibuja en su lugar)
   NP = nightAt(S.x);
   ctx.save(); ctx.translate(0, -PDY);
-  drawScene(); if (REPLAY) drawCasaAnim();
+  drawScene(); if (REPLAY) drawCasaAnim(); expBack();
   const nt = NP >= .5, INK = nt ? '#fff' : '#080a3a';
   const camX = Math.round(S.x - SCX);
   drawGround('plaza', GY + 10, camX, H + PDY + 10, NP);
@@ -1539,7 +1701,7 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
     n.box = [sx - 14, top - 14 - PDY, sx + s.w * 10 + 14, NPC_FEET + 10 - PDY];
   }
   if (!inf) {
-    drawTutObs(camX); if (!S.pz) drawEnemies(camX); drawGhosts(camX);
+    drawTutObs(camX); if (!S.pz) drawEnemies(camX); drawGhosts(camX); expDraw(camX);
     const h = S.jt > 0 ? 4 * JH * (S.jt / JT) * (1 - S.jt / JT) : 0;
     const moving = S.mv && S.jt === 0;
     const frame = moving && Math.floor(S.walk / 14) % 2 ? IMG.playerB : IMG.player;
@@ -1566,7 +1728,7 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
     if (fl >= 0 && fl < .9 && S.seen.size > 0) { ctx.globalAlpha = 1 - fl / .9; ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 2; ctx.strokeRect(84 + (S.seen.size - 1) * 10 - 2, 33, 14, 14); ctx.globalAlpha = 1; }
     txt(S.seen.size + '/10 años', 194, 45, 12, INK, 700, 'left');   // UX: la barra dice qué mide
   }
-  drawTutSign(); plzPanel();
+  drawTutSign(); plzPanel(); expHud();
 }
 
 function drawPhoto(img, x, y, w) {
@@ -1689,7 +1851,7 @@ function infoSpeech(text, n, ax, headY, box, prog) {
 
 const ARR_BACK = ['..X...', '.XX...', 'XXXXXX', '.XX...', '..X...'];
 function infoBack() { xCross(); }
-function infoExit() { S.idle = 0; mode = 'play'; info = null; S.jt = 0; ptr = null; }   // salir de la conversación sin terminarla
+function infoExit() { if (info && !info.intro && info.step > 0) { S.seen.add(info.year); diEarn(info.year, info.keys[0]); } S.idle = 0; mode = 'play'; info = null; S.jt = 0; ptr = null; }   // salir de la conversación sin terminarla
 const INFO_BTN = {on: false, q: null, b: null};
 const INFO_BYE = {saavedra: 'Saavedra', alvear: 'Alvear', recova: 'la Recova', peron45: 'Perón', evita: 'Evita', militar: 'el militar', montonero: 'el montonero', peron55: 'Perón', balcon: 'Perón', ataud: 'Perón', thatcher: 'Thatcher', galtieri: 'Galtieri', alfonsin: 'Alfonsín', cacerolas: 'la mujer', heli: 'De la Rúa', cristina: 'Cristina'};
 function infoBtns(K, s, cards, total) {   // abajo de la línea (Figma): "¿Qué pasó?" azul a la izquierda y "Despedirse" amarillo a la derecha
@@ -2048,7 +2210,7 @@ function diSave() { try { localStorage.setItem(DI_KEY, JSON.stringify({got: [...
 function diEarn(y, key) {
   const fresh = !DI.got.has(y) || (key && !DI.met.has(key));
   DI.got.add(y); if (key) DI.met.add(key); DI.last = y;
-  if (fresh) { DI.toast = T; DI.toastYear = y; DI.toastKey = key; }
+  DI.toast = T; DI.toastYear = y; DI.toastKey = key;   // 0.3.8: al salir de cada conversación vuelve a aparecer el aviso de desbloqueo
   diSave();
 }
 
@@ -2393,7 +2555,7 @@ function diHud() {
     ctx.save(); ctx.globalAlpha = k;
     ctx.fillStyle = DI_CARD; ctx.fillRect(x0, y0, w, h); ctx.strokeStyle = '#2630fc'; ctx.lineWidth = 2; ctx.strokeRect(x0 + 1, y0 + 1, w - 2, h - 2);
     diStampDraw(DI.toastYear, x0 + 8, y0 + 5, 1, false, 1, 44);
-    txt('Nuevo recuerdo · ' + (LBL[DI.toastKey] || DI.toastYear), x0 + 62, y0 + 23, 13, DI_INK, 800, 'left'); txt('Tocá y pegalo en tu diario', x0 + 62, y0 + 41, 11, '#444', 500, 'left');
+    txt((DI.toastKey && NOT_PERSON.has(DI.toastKey) ? 'Objeto desbloqueado · ' : 'Personaje desbloqueado · ') + (LBL[DI.toastKey] || DI.toastYear), x0 + 62, y0 + 23, 13, DI_INK, 800, 'left'); txt('Tocá y pegalo en tu diario', x0 + 62, y0 + 41, 11, '#444', 500, 'left');
     ctx.restore(); DI.toastBox = [x0, y0, x0 + w, y0 + h];
   }
 }
