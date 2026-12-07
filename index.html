@@ -1182,24 +1182,27 @@ const EXPS = {
   '1810': {kind: 'walk', t: '1806 · Invasiones inglesas', d: 'Saltá a los soldados ingleses que avanzan por la plaza', foes: [{spr: 'ingles', sp: 150, name: 'Soldado inglés'}]},
   '1955': {kind: 'bomb', t: '1955 · Bombardeo a Plaza de Mayo', d: 'Esquivá las bombas que caen desde el cielo', name: 'Bomba naval'},
   '1974': {kind: 'walk', t: '1976 · Dictadura militar', d: 'Esquivá a los militares y a los autos verdes', foes: [{spr: 'milico', sp: 140, name: 'Militar'}, {spr: 'falcon', sp: 290, name: 'El Falcon'}]},
-  '2001': {kind: 'gas', t: '2001 · Cacerolazo', d: 'Saltá y atajá las bombas de gas antes de que toquen el piso', name: 'Gas lacrimógeno'},
+  '2001': {kind: 'gas', t: '2001 · Cacerolazo', d: 'Agarrá los dólares que caen del cielo antes de que toquen el piso', name: 'El corralito'},
 };
 const EXP_INFO = {
   'Soldado inglés': 'En 1806 y 1807 tropas británicas invadieron Buenos Aires. Los vecinos y las milicias criollas las resistieron y las expulsaron: fue un paso hacia la Revolución de Mayo.',
   'Bomba naval': 'El 16 de junio de 1955 aviones de la Marina bombardearon la Plaza de Mayo y sus alrededores. Murieron más de 300 personas, casi todas civiles.',
   'Militar': 'El 24 de marzo de 1976 las Fuerzas Armadas derrocaron al gobierno e iniciaron la dictadura más sangrienta de la historia argentina.',
   'El Falcon': 'Los Ford Falcon verdes, sin patente, se asociaron con los secuestros de la dictadura entre 1976 y 1983.',
+  'El corralito': 'En diciembre de 2001 el gobierno restringió el retiro de dinero de los bancos: el corralito. Miles de ahorristas no podían sacar sus dólares y salieron a la calle con cacerolas.',
   'Gas lacrimógeno': 'El 19 y 20 de diciembre de 2001 miles de personas salieron con cacerolas. La policía reprimió con gases y balas; murieron decenas de personas y De la Rúa renunció.',
 };
-const EXP_TITLE = {'Soldado inglés': '¡Te atrapó un soldado inglés!', 'Bomba naval': '¡Te alcanzó una bomba!', 'Militar': '¡Te atrapó un militar!', 'El Falcon': '¡Te atropelló un Falcon!', 'Gas lacrimógeno': '¡El gas llenó la plaza!'};
+const EXP_TITLE = {'Soldado inglés': '¡Te atrapó un soldado inglés!', 'Bomba naval': '¡Te alcanzó una bomba!', 'Militar': '¡Te atrapó un militar!', 'El Falcon': '¡Te atropelló un Falcon!', 'Gas lacrimógeno': '¡El gas llenó la plaza!', 'El corralito': '¡Se te escaparon los dólares!'};
 Object.assign(ENSPR, {
   ingles: ["..KKK..", ".KKKKK.", "..SSS..", "..SKS..", ".RPRPR.", "RRPRPRR", "SRRRRRS", ".PPPPP.", ".PP.PP.", ".KK.KK."],
   milico: ["..ZZZ..", ".ZZZZZ.", "..SSS..", "..SKS..", ".OOOOO.", "OOOOOOO", "SOOOOOS", ".OOOOO.", ".OO.OO.", ".KK.KK."],
   gas: ["..E..", ".EEE.", "GGGGG", "GYYYG", "GGGGG", "GGGGG", ".GGG."],
+  dolar: ["ddddddddd", "dgggPgggd", "dggPPPggd", "dgggPgggd", "ddddddddd"],
   cacA: ["EEE....", "EEE.MM.", ".S.MMMM", ".S.SSS.", ".SVVVVV", "...VVV.", "...VVV.", "...N.N.", "...K.K."],
   flagA: ["LLLLL..", "PPYPP..", "LLLLL..", "E..MMM.", "E..SSS.", "ESVVVVS", "E..VVV.", "...N.N.", "...K.K."],
 });
 for (const k of ['ingles', 'milico', 'gas', 'cacA', 'flagA']) IMG['en_' + k] = mkSprite(ENSPR[k]);
+IMG.en_dolar = mkSprite(ENSPR.dolar, Object.assign({}, PAL, {d: '#3f7a3a', g: '#8fc97a'}));
 EK_KEYS.push('ingles', 'milico');
 const X = {y: null, n: 0, t0: -9, list: [], tm: 0, fail: -1, done: -9, doneT: '', passed: new Set(), k: 0, bgk: 0, crowd: -9, seq: 0};
 const expZone = y => ({lo: POS[y] - 262, hi: y === '1810' ? POS[y] - 40 : POS[y] + 262});   // en 1810 empieza después de Saavedra (el tutorial te pide hablarle)
@@ -1220,9 +1223,8 @@ function expUpdate(dt, h, px) {   // se llama después de mover al personaje
   const era = eraAt(S.x), E = EXPS[era];
   if (!E || X.passed.has(era)) { if (X.y && X.y !== era) X.y = null; return; }
   const z = expZone(era);
-  if (S.x > z.hi) { if (X.y === era) X.y = null; return; }   // volviste para atrás, afuera de la experiencia
-  if (X.y !== era) expStart(era);
-  if (S.x < z.lo) S.x = z.lo;   // no se puede seguir hasta superarla
+  if (X.y !== era) { if (S.x > z.hi) return; expStart(era); }
+  S.x = Math.max(z.lo, Math.min(z.hi, S.x));   // adentro de la experiencia: no podés avanzar ni volver hasta superarla
   if (X.fail >= 0) { if (T - X.fail > 1.3) expDie(E.name); return; }
   if (T - X.t0 < 1.6) return;   // un respiro mientras se lee la consigna
   X.tm += dt;
@@ -1247,11 +1249,11 @@ function expUpdate(dt, h, px) {   // se llama después de mover al personaje
     }
     X.list = X.list.filter(b => b.t < EN_FALL + .5);
   } else if (E.kind === 'gas') {   // de a una: cae una bomba de gas cerca tuyo; saltá y atajala en el aire
-    if (!X.list.length && X.tm > 0 && X.n < EXP_NEED) { X.seq++; const off = (hash(X.seq, 5, 7) - .5) * 260; X.list.push({x: Math.round(Math.max(z.lo + 20, Math.min(z.hi - 20, S.x + off)) / 10) * 10, t: 0, TF: 2.5 - Math.min(.6, X.n * .1)}); }
+    if (!X.list.length && X.tm > 0 && X.n < EXP_NEED) { X.seq++; const off = (hash(X.seq, 5, 7) - .5) * 300; X.list.push({x: Math.round(Math.max(z.lo + 20, Math.min(z.hi - 20, S.x + off)) / 10) * 10, t: 0, TF: 2.5 - Math.min(.6, X.n * .1)}); }
     for (const g of X.list) {
       g.t += dt; const hc = 430 * (1 - g.t / g.TF);
-      if (h > 12 && Math.abs(S.x - g.x) < 42 && hc < h + 105 && hc + 60 > h) { g.got = T; X.n++; X.tm = -.6; }
-      else if (hc <= 0) { X.fail = T; X.list = []; return; }
+      if (Math.abs(S.x - g.x) < 46 && hc < h + 100 && hc + 50 > h) { g.got = T; X.n++; X.tm = -.45; }
+      else if (hc <= 0) { X.list = []; expDie(E.name); return; }
     }
     X.list = X.list.filter(g => !g.got);
   }
@@ -1301,21 +1303,20 @@ function expDraw(camX) {
     }
   }
   else if (E.kind === 'gas') for (const g of X.list) {
-    const s = IMG.en_gas, sx = Math.round(g.x - camX), hc = 430 * (1 - g.t / g.TF), y = Math.round(GY - hc - s.h * 10);
-    ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = '#e4e7ea';   // estela de humo
-    for (let i = 1; i < 6; i++) { const yy = y - i * 12, xx = sx - 10 + Math.round((hash(i, Math.floor(T * 6), 5) - .5) * 14); if (yy > 0) ctx.fillRect(Math.round(xx / 5) * 5, yy, 10 + (i % 2) * 5, 10); }
-    ctx.restore(); drawSpr(s, sx - s.w * 5, y, 1);
+    const s = IMG.en_dolar, hc = 430 * (1 - g.t / g.TF), sx = Math.round(g.x - camX + (RM ? 0 : Math.round(Math.sin(g.t * 5) * 2) * 5)), y = Math.round(GY - hc - s.h * 10);
+    drawSpr(s, sx - s.w * 5, y, 1);   // el billete cae balanceándose
     ctx.fillStyle = Math.floor(T * 6) % 2 ? '#c8362c' : '#e0832b'; ctx.fillRect(sx - 15, GY - 10, 30, 10);   // dónde va a caer
   }
 }
 function expHud() {   // en pantalla (sin la escena subida): consigna, avance y el gas que llena todo
   const E = X.y && EXPS[X.y];
   if (E && !X.passed.has(X.y) && !(DEATH && T - DEATH.t < 5)) {
-    const a = T - X.t0, k = a < .3 ? a / .3 : 1;
-    ctx.save(); ctx.globalAlpha = k;
+    const a = T - X.t0, k = a < .3 ? a / .3 : 1, kt = a > 3.2 ? Math.max(.25, 1 - (a - 3.2) / .6) : k;   // la consigna se aclara después de leerla, para no tapar lo que cae
+    ctx.save(); ctx.globalAlpha = kt;
     ytxtX(E.t.split(' · ')[0], SCX, 238, 25, '#080a3a', 'center');
     ytxtX(E.t.split(' · ')[1], SCX, 268, 25, '#2630fc', 'center');
     ctx.font = FONT(600, 14); wrap(E.d, 330).forEach((l, i) => txt(l, SCX, 296 + i * 20, 14, '#080a3a', 600));
+    ctx.globalAlpha = k;
     const x0 = Math.round(SCX - EXP_NEED * 10);   // avance: un cuadradito por cada uno que superaste
     for (let i = 0; i < EXP_NEED; i++) { const o = i < X.n; ctx.fillStyle = o ? '#2630fc' : '#ffffff'; ctx.fillRect(x0 + i * 20, 340, 14, 14); strokeIn(x0 + i * 20, 340, 14, .6, o ? '#161ec9' : '#7d8bb0'); }
     ctx.restore();
@@ -1332,7 +1333,7 @@ function expRespawn(year) {   // perdiste: volvés al comienzo de esa misma expe
   S.x = expZone(year).hi - 12; expReset(year); X.fail = -1; return true;
 }
 ENM.length = 0;   // los villanos del resumen: los de las cuatro experiencias
-ENM.push({year: '1810', spr: 'ingles', name: 'Soldado inglés', info: EXP_INFO['Soldado inglés']}, {year: '1955', spr: 'avion', name: 'Bomba naval', info: EXP_INFO['Bomba naval']}, {year: '1974', spr: 'milico', name: 'Militar', info: EXP_INFO['Militar']}, {year: '1974', spr: 'falcon', name: 'El Falcon', info: EXP_INFO['El Falcon']}, {year: '2001', spr: 'gas', name: 'Gas lacrimógeno', info: EXP_INFO['Gas lacrimógeno']});
+ENM.push({year: '1810', spr: 'ingles', name: 'Soldado inglés', info: EXP_INFO['Soldado inglés']}, {year: '1955', spr: 'avion', name: 'Bomba naval', info: EXP_INFO['Bomba naval']}, {year: '1974', spr: 'milico', name: 'Militar', info: EXP_INFO['Militar']}, {year: '1974', spr: 'falcon', name: 'El Falcon', info: EXP_INFO['El Falcon']}, {year: '2001', spr: 'dolar', name: 'El corralito', info: EXP_INFO['El corralito']});
 const BAR = {v: 0, t: 0};
 let REPLAY = false; try { REPLAY = localStorage.getItem('mbaq-done') === '1'; } catch (_) {}   // si ya completaste la línea del tiempo, volvés a entrar sin obstáculos ni enemigos
 function resetGame() { X.passed = new Set(); X.y = null; X.fail = -1; finReset(); S.pa = new Set(); S.act = null; S.ck = null; END.met0 = new Set(DI.met); END.foe0 = new Set(FOE); S.grace = 1; HIT.t = -1; S.dead = null; DEATH = null; S.lastUp = T; buildEnemies(); buildTut(); S.x = REPLAY ? POS['1810'] + 200 : WORLD_MAX; S.mv = false; bgCur = REPLAY ? '1810' : 'tut'; bgPrev = null; bgT = 1; bgSat = 0; YR.cur = REPLAY ? '1810' : 'tut'; YR.prev = null; YR.t = 1; YR.since = 0; S.face = -1; S.jt = 0; S.walk = 0; S.seen = new Set(); hint = 0; buildNpcs(); }
@@ -1689,12 +1690,12 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
   const nt = NP >= .5, INK = nt ? '#fff' : '#080a3a';
   const camX = Math.round(S.x - SCX);
   drawGround('plaza', GY + 10, camX, H + PDY + 10, NP);
-  drawTicks(camX, null, INK); drawLine(camX, S.face, -200, LINE_END);
+  if (!expOn()) drawTicks(camX, null, INK); drawLine(camX, S.face, -200, LINE_END);
 
   drawLane(camX);
   for (const n of S.npcs) {
     n.box = null;
-    if (inf) continue; const s = IMG[n.key], sx = n.x - camX - s.w * 5; if (sx < -200 || sx > W + 100) continue;
+    if (inf || expOn()) continue; const s = IMG[n.key], sx = n.x - camX - s.w * 5; if (sx < -200 || sx > W + 100) continue;
     const top = NPC_FEET - s.h * 10;
     if (S.act === n) c2Glow(SPR[n.key].r, Math.round(sx), top, true);   // el que acabás de pasar queda resaltado en azul
     drawSpr(s, Math.round(sx), top, 1);
@@ -1728,7 +1729,7 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
     if (fl >= 0 && fl < .9 && S.seen.size > 0) { ctx.globalAlpha = 1 - fl / .9; ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 2; ctx.strokeRect(84 + (S.seen.size - 1) * 10 - 2, 33, 14, 14); ctx.globalAlpha = 1; }
     txt(S.seen.size + '/10 años', 194, 45, 12, INK, 700, 'left');   // UX: la barra dice qué mide
   }
-  drawTutSign(); plzPanel(); expHud();
+  if (!expOn()) { drawTutSign(); plzPanel(); } expHud();
 }
 
 function drawPhoto(img, x, y, w) {
