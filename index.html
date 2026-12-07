@@ -1204,11 +1204,11 @@ Object.assign(ENSPR, {
 for (const k of ['ingles', 'milico', 'gas', 'cacA', 'flagA']) IMG['en_' + k] = mkSprite(ENSPR[k]);
 IMG.en_dolar = mkSprite(ENSPR.dolar, Object.assign({}, PAL, {d: '#3f7a3a', g: '#8fc97a'}));
 EK_KEYS.push('ingles', 'milico');
-const X = {y: null, n: 0, t0: -9, list: [], tm: 0, fail: -1, done: -9, doneT: '', passed: new Set(), k: 0, bgk: 0, crowd: -9, seq: 0};
+const X = {cam: null, cs: -9, cb: -9, cfrom: 0, y: null, n: 0, t0: -9, list: [], tm: 0, fail: -1, done: -9, doneT: '', passed: new Set(), k: 0, bgk: 0, crowd: -9, seq: 0};
 const expZone = y => ({lo: POS[y] - 262, hi: y === '1810' ? POS[y] - 40 : POS[y] + 262});   // en 1810 empieza después de Saavedra (el tutorial te pide hablarle)
 const expOn = () => X.y && !X.passed.has(X.y);
 function expReset(y) { Object.assign(X, {y, n: 0, t0: T, list: [], tm: -1.4, fail: -1, seq: 0}); }
-function expStart(y) { expReset(y); for (const f of (EXPS[y].foes || [{name: EXPS[y].name}])) if (!FOE.has(f.name)) { FOE.add(f.name); foeSave(); } if (y === '2001') X.crowd = T; }
+function expStart(y) { expReset(y); X.cam = Math.round(S.x - (W - 60)); X.cs = T; X.cfrom = Math.round(S.x - SCX); for (const f of (EXPS[y].foes || [{name: EXPS[y].name}])) if (!FOE.has(f.name)) { FOE.add(f.name); foeSave(); } if (y === '2001') X.crowd = T; }
 function expDie(name) {
   if (S.dead) return;
   DEATH = {t: T, name, year: X.y, back: null, exp: true, info: EXP_INFO[name] || '', title: EXP_TITLE[name] || ('¡Te alcanzó ' + name + '!')};
@@ -1217,21 +1217,21 @@ function expDie(name) {
 function expPass() {
   const camX = Math.round(S.x - SCX);
   for (const f of X.list) if (f.spr && Math.abs(f.x - S.x) < 380) ghostAdd(f.spr, f.x, true, 1, GY - IMG['en_' + f.spr].h * 10 * enK(f.spr));
-  X.passed.add(X.y); X.done = T; X.doneT = EXPS[X.y].t.split(' · ')[1]; X.list = []; X.y = null;
+  X.cb = T; X.cfrom = X.cam; X.passed.add(X.y); X.done = T; X.doneT = EXPS[X.y].t.split(' · ')[1]; X.list = []; X.y = null;
 }
 function expUpdate(dt, h, px) {   // se llama después de mover al personaje
-  const era = eraAt(S.x), E = EXPS[era];
+  const era = expOn() ? X.y : eraAt(S.x), E = EXPS[era];
   if (!E || X.passed.has(era)) { if (X.y && X.y !== era) X.y = null; return; }
   const z = expZone(era);
   if (X.y !== era) { if (S.x > z.hi) return; expStart(era); }
-  S.x = Math.max(z.lo, Math.min(z.hi, S.x));   // adentro de la experiencia: no podés avanzar ni volver hasta superarla
+  const fr = expFr(); S.x = Math.max(fr.lo, Math.min(fr.hi, S.x));   // adentro de la experiencia: te movés solo dentro de la pantalla, no podés avanzar ni volver hasta superarla
   if (X.fail >= 0) { if (T - X.fail > 1.3) expDie(E.name); return; }
   if (T - X.t0 < 1.6) return;   // un respiro mientras se lee la consigna
   X.tm += dt;
   if (E.kind === 'walk') {
     if (X.tm > 0 && X.seq < EXP_NEED) {   // vienen de a uno desde adelante (la izquierda), hacia vos
       const f = E.foes[X.seq % E.foes.length], s = IMG['en_' + f.spr], k = enK(f.spr);
-      X.list.push({spr: f.spr, name: f.name, sp: f.sp, x: S.x - (f.sp > 200 ? 330 : 250), hw: s.w * 5 * .72 * k, hh: s.h * 10 * k - 8, ok: false});
+      X.list.push({spr: f.spr, name: f.name, sp: f.sp, x: X.cam - (f.sp > 200 ? 90 : 40), hw: s.w * 5 * .72 * k, hh: s.h * 10 * k - 8, ok: false});
       X.seq++; X.tm = -(1.25 + hash(X.seq, 3, 9) * .7) - (f.sp > 200 ? .3 : 0);
     }
     for (const f of X.list) {
@@ -1239,9 +1239,9 @@ function expUpdate(dt, h, px) {   // se llama después de mover al personaje
       if (!f.ok && Math.abs(S.x - f.x) < f.hw + 14 && h < f.hh) { expDie(f.name); return; }
       if (!f.ok && f.x > S.x + f.hw + 16) { f.ok = true; X.n++; }
     }
-    X.list = X.list.filter(f => f.x < S.x + 320);
+    X.list = X.list.filter(f => f.x < X.cam + W + 90);
   } else if (E.kind === 'bomb') {
-    if (X.tm > 0 && X.seq < EXP_NEED) { X.tm = -1.35; X.seq++; const bx = Math.max(z.lo, Math.min(z.hi, S.x + (S.mv ? S.face * SPEED * (EN_FALL + .5) : 0))); X.list.push({x: Math.round(bx / 10) * 10, t: -.5, ok: false}); }
+    if (X.tm > 0 && X.seq < EXP_NEED) { X.tm = -1.35; X.seq++; const fr = expFr(), bx = Math.max(fr.lo, Math.min(fr.hi, S.x + (hash(X.seq, 9, 3) - .5) * 60)); /* cae donde estás: corré para un costado */ X.list.push({x: Math.round(bx / 10) * 10, t: -.5, ok: false}); }
     for (const b of X.list) {
       b.t += dt;
       if (b.t >= EN_FALL && b.t < EN_FALL + EN_BOOM && Math.abs(S.x - b.x) < 58 && h < 45) { expDie(E.name); return; }
@@ -1249,7 +1249,7 @@ function expUpdate(dt, h, px) {   // se llama después de mover al personaje
     }
     X.list = X.list.filter(b => b.t < EN_FALL + .5);
   } else if (E.kind === 'gas') {   // de a una: cae una bomba de gas cerca tuyo; saltá y atajala en el aire
-    if (!X.list.length && X.tm > 0 && X.n < EXP_NEED) { X.seq++; const off = (hash(X.seq, 5, 7) - .5) * 300; X.list.push({x: Math.round(Math.max(z.lo + 20, Math.min(z.hi - 20, S.x + off)) / 10) * 10, t: 0, TF: 2.5 - Math.min(.6, X.n * .1)}); }
+    if (!X.list.length && X.tm > 0 && X.n < EXP_NEED) { X.seq++; const off = (hash(X.seq, 5, 7) - .5) * 300; const fr = expFr(); X.list.push({x: Math.round(Math.max(fr.lo + 10, Math.min(fr.hi - 10, S.x + off)) / 10) * 10, t: 0, TF: 2.5 - Math.min(.6, X.n * .1)}); }
     for (const g of X.list) {
       g.t += dt; const hc = 430 * (1 - g.t / g.TF);
       if (Math.abs(S.x - g.x) < 46 && hc < h + 100 && hc + 50 > h) { g.got = T; X.n++; X.tm = -.45; }
@@ -1272,12 +1272,18 @@ function expBack() {   // el fondo de la experiencia: celeste plano con la grill
   for (let y = 0.5; y <= hh; y += 10) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
   ctx.stroke(); ctx.restore();
 }
+const expFr = () => ({lo: X.cam + 40, hi: X.cam + W - 40});   // dónde te podés mover: adentro de la pantalla
+function expCam() {   // durante la experiencia la cámara queda quieta; entra y sale suave
+  const live = S.x - SCX;
+  if (expOn() && X.cam != null) { const k = smooth01((T - X.cs) / .5); return X.cfrom + (X.cam - X.cfrom) * k; }
+  const k = smooth01((T - X.cb) / .6); return k >= 1 ? live : X.cfrom + (live - X.cfrom) * k;
+}
 function expCrowd(camX) {   // 2001: se te suma gente con cacerolas y banderas, que camina detrás tuyo
   if (bgCur !== '2001' && !(X.y === '2001')) return;
   const p = clamp01((T - X.crowd) / 1.2); if (p <= 0) return;
   const k = .6;
   for (let i = 0; i < 6; i++) {
-    const s = IMG[i % 2 ? 'en_flagA' : 'en_cacA'], x = SCX + 52 + i * 26 + (i % 2) * 6, bob = RM ? 0 : (Math.floor(T * 5 + i) % 2) * 2;
+    const s = IMG[i % 2 ? 'en_flagA' : 'en_cacA'], x = (S.x - camX) + 52 + i * 26 + (i % 2) * 6, bob = RM ? 0 : (Math.floor(T * 5 + i) % 2) * 2;
     if (hash(i, 1, 4) > p) continue;
     ctx.save(); ctx.translate(Math.round(x), 0); ctx.scale(-1, 1); drawSpr(s, -s.w * 5 * k, Math.round(GY - s.h * 10 * k - bob - (i % 3) * 2), k); ctx.restore();
   }
@@ -1330,7 +1336,7 @@ function expHud() {   // en pantalla (sin la escena subida): consigna, avance y 
 }
 function expRespawn(year) {   // perdiste: volvés al comienzo de esa misma experiencia
   if (!EXPS[year] || X.passed.has(year)) return false;
-  S.x = expZone(year).hi - 12; expReset(year); X.fail = -1; return true;
+  S.x = X.cam != null && X.y === year ? X.cam + W - 60 : expZone(year).hi - 12; expReset(year); X.fail = -1; return true;
 }
 ENM.length = 0;   // los villanos del resumen: los de las cuatro experiencias
 ENM.push({year: '1810', spr: 'ingles', name: 'Soldado inglés', info: EXP_INFO['Soldado inglés']}, {year: '1955', spr: 'avion', name: 'Bomba naval', info: EXP_INFO['Bomba naval']}, {year: '1974', spr: 'milico', name: 'Militar', info: EXP_INFO['Militar']}, {year: '1974', spr: 'falcon', name: 'El Falcon', info: EXP_INFO['El Falcon']}, {year: '2001', spr: 'dolar', name: 'El corralito', info: EXP_INFO['El corralito']});
@@ -1492,7 +1498,7 @@ function drawCover() {
 
 const PATTERN = []; for (let j = 0; j < 21; j++) { const a = hash(j, 7, 1), b = hash(j, 13, 2); PATTERN.push(a < .36 ? (b < .4 ? '#9fd8ff' : (b < .75 ? '#14196a' : '#3a44ff')) : null); }
 function drawLine(camX, dir, minX, maxX) {   // la línea azul: una tira de 21 cuadraditos por fase (se arman una vez) que se repite en pantalla
-  const off = (((dir < 0 ? Math.floor(T * 6) : -Math.floor(T * 6)) % 21) + 21) % 21;
+  const off = dir === 0 ? 0 : (((dir < 0 ? Math.floor(T * 6) : -Math.floor(T * 6)) % 21) + 21) % 21;   // dir 0: la línea quieta
   const strip = layerOf('line' + off, 0, GY, 210, 10, () => { for (let j = 0; j < 21; j++) { const sx = j * 10; ctx.fillStyle = PATTERN[(j + off) % 21] || '#2630fc'; ctx.fillRect(sx, GY, 10, 10); ctx.strokeStyle = '#000'; ctx.lineWidth = .4; ctx.strokeRect(sx + .2, GY + .2, 9.6, 9.6); } });
   ctx.save(); ctx.beginPath(); ctx.rect(minX - camX, GY, maxX + 10 - minX, 10); ctx.clip();
   for (let tc = Math.floor((Math.floor(camX / 10) - 1) / 21) * 21; tc * 10 - camX < W + 10; tc += 21) ctx.drawImage(strip, tc * 10 - camX, GY, 210, 10);
@@ -1688,9 +1694,9 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
   ctx.save(); ctx.translate(0, -PDY);
   drawScene(); if (REPLAY) drawCasaAnim(); expBack();
   const nt = NP >= .5, INK = nt ? '#fff' : '#080a3a';
-  const camX = Math.round(S.x - SCX);
+  const camX = Math.round(expCam()), pX = Math.round(S.x - camX);
   drawGround('plaza', GY + 10, camX, H + PDY + 10, NP);
-  if (!expOn()) drawTicks(camX, null, INK); drawLine(camX, S.face, -200, LINE_END);
+  if (!expOn()) drawTicks(camX, null, INK); drawLine(camX, expOn() ? 0 : S.face, -200, LINE_END);
 
   drawLane(camX);
   for (const n of S.npcs) {
@@ -1707,7 +1713,7 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
     const moving = S.mv && S.jt === 0;
     const frame = moving && Math.floor(S.walk / 14) % 2 ? IMG.playerB : IMG.player;
     if (FIN.lv === 'play') finBeam(SCX, GY, false);
-    if (!(DEATH && T - DEATH.t < 1.2 && !RM && Math.floor((T - DEATH.t) * 10) % 2) && !(T - TUT.bump < .5 && Math.floor((T - TUT.bump) * 10) % 2)) drawSpr(frame, SCX - 35, GY - 100 - Math.round(h), 1);
+    if (!(DEATH && T - DEATH.t < 1.2 && !RM && Math.floor((T - DEATH.t) * 10) % 2) && !(T - TUT.bump < .5 && Math.floor((T - TUT.bump) * 10) % 2)) drawSpr(frame, pX - 35, GY - 100 - Math.round(h), 1);
     if (FIN.lv === 'play') finBeam(SCX, GY, true);
     drawCluster(S.face);
   }
