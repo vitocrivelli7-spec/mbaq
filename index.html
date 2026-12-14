@@ -1439,7 +1439,7 @@ const PR_TXT = {
     'Cuando estés en una zona con material de archivo audiovisual disponible, se encienden los auriculares de arriba a la izquierda: tocalos para verlo y guardarlo en tu teléfono.',
     'Abajo tenés tres herramientas: el escáner para buscar pistas, la brújula del mapa y tu diario, donde se guarda todo lo que descubrís.',
     'Los íconos con color, como la escarapela de Plaza de Mayo y la Catedral, se pueden jugar: tocalos para recorrer su historia y subir de nivel.',
-    'Los edificios en gris todavía no están disponibles: muy pronto vas a poder jugarlos para aprender su historia. ¡A caminar!'],
+    'Los edificios en gris todavía no están disponibles porque esto es un prototipo: muy pronto vas a poder jugarlos para aprender su historia. ¡A caminar!'],
   clue: ['¿Ves ese ícono gris? Es una pista escondida. Las pistas no están siempre en el mapa: solo aparecen cuando estás cerca.',
     'Se ve en gris porque todavía está bloqueada. Mientras estés cerca, el escáner de abajo se pone celeste.',
     'Tocalo y apuntá la cámara a tu alrededor para encontrarla y desbloquearla.'],
@@ -1742,6 +1742,7 @@ function tutFinish() {   // "Comenzar experiencia": el tutorial queda hecho y em
   TUT.done = true; TUT.obs = []; TUT.guide = null; TUT.red = null;
   S.x = INV_C + 340; S.xMax = S.x; S.face = -1; S.jt = 0; S.mv = false; bgPrev = bgCur; bgCur = eraAt(S.x); bgT = 1; YR.cur = bgCur; YR.prev = null; YR.t = 1;
   S.idle = 0; mode = 'play'; info = null; ptr = null;
+  if (TUT.next != null) { const L = TUT.next; TUT.next = null; CS.t0 = T; mode = 'catsel'; csPick(L); }   // venías a la Catedral: seguís ahí
 }
 const enTm = e => e.type === 'bomb' ? 1.6 : e.type === 'proj' ? 2.2 : 0;   // el primer ataque llega enseguida al entrar en la zona
 function buildEnemies() {
@@ -1930,12 +1931,21 @@ function expUpdate(dt, h, px) {   // se llama después de mover al personaje
   }
   if (X.n >= EXP_NEED && (E.kind !== 'bomb' || !X.list.length)) expPass();
 }
-function expBack() {   // el fondo de la experiencia: celeste plano con la grilla bien a la vista; entra y sale de a cuadraditos
+function expBack() {   // 1.6.0: el fundido se arma en 10 pasos   // el fondo de la experiencia: celeste plano con la grilla bien a la vista; entra y sale de a cuadraditos
   const on = !!expOn(), dt = Math.min(.1, Math.max(0, T - (X.bgT || T))); X.bgT = T;
   X.bgk = on ? Math.min(1, X.bgk + dt / .6) : Math.max(0, X.bgk - dt / .6);
   if (X.bgk <= 0) return;
   if (X.bgk >= 1) { expBack0(); return; }
-  ctx.save(); ctx.beginPath(); const R = Math.ceil((H + PDY) / 10); for (let r = 0; r < R; r++) for (let c = 0; c < COLS; c++) if (hash(c, r, 31) < X.bgk) ctx.rect(c * 10, r * 10, 10, 10); ctx.clip(); expBack0(); ctx.restore();
+  const q = Math.max(1, Math.ceil(X.bgk * 10)), FC = expBack.c || (expBack.c = document.createElement('canvas'));
+  if (X.fq !== q || FC.width !== cv.width || FC.height !== cv.height) {
+    X.fq = q; if (FC.width !== cv.width || FC.height !== cv.height) { FC.width = cv.width; FC.height = cv.height; }
+    const g = FC.getContext('2d'), m = ctx.getTransform(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FC.width, FC.height); g.setTransform(m); g.imageSmoothingEnabled = false;
+    const sv = ctx; ctx = g; try { expBack0(); } finally { ctx = sv; }
+    const R = Math.ceil((H + PDY + 20) / 10), MK = expBack.mk || (expBack.mk = {}), key = q + '_' + R;
+    let mk = MK[key]; if (!mk) { mk = MK[key] = document.createElement('canvas'); mk.width = COLS; mk.height = R; const mg = mk.getContext('2d'); mg.fillStyle = '#000'; for (let r = 0; r < R; r++) for (let c = 0; c < COLS; c++) if (hash(c, r, 31) < q / 10) mg.fillRect(c, r, 1, 1); }
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(mk, 0, 0, COLS * 10, R * 10); g.globalCompositeOperation = 'source-over';
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(FC, 0, 0); ctx.restore();
 }
 function expBack0() {
   const hh = H + PDY;
@@ -1949,15 +1959,15 @@ function expBack0() {
     ctx.stroke();
     { const sv = bgSat; bgSat = satAt(POS[yy]); bgLayer(yy); bgSat = sv; }
   });
-  if (yy === '1955') casaDmg();   // 0.5.4: siempre la plaza del año de la experiencia, aunque camines   // 0.5.3: sobre el celeste, la plaza de esa época (la misma de la línea de tiempo)
+  if (yy === '1955') { for (let m = 1; m <= EXP_NEED; m++) if (!LAYERS['casadmg' + m]) { casaDmg(m); break; } casaDmg(); }   // 0.5.4: siempre la plaza del año de la experiencia, aunque camines   // 0.5.3: sobre el celeste, la plaza de esa época (la misma de la línea de tiempo)
   ctx.restore();
 }
-function casaDmg() {   // 0.5.2: la Casa Rosada del fondo se va rompiendo con cada bomba que cae
-  const n = Math.min(EXP_NEED, X.boom || 0); if (!n) return;
+function casaDmg(m) {   // 0.5.2: la Casa Rosada del fondo se va rompiendo con cada bomba que cae
+  const n = m || Math.min(EXP_NEED, X.boom || 0); if (!n) return;
   const G = GR, cell = (c, r, col, a) => { const x = c * 10 + 1, y = r * 10 + BGO; ctx.globalAlpha = a == null ? 1 : a; ctx.fillStyle = col; ctx.fillRect(x, y, 10, 10); ctx.globalAlpha = 1; strokeIn(x, y, 10, .4, 'rgba(0,0,0,.12)'); };
   const CR = [];
   for (let i = 0; i < n; i++) CR.push({c: 8 + hash(i, 1, 955) * 23, r: G - 5 - hash(i, 2, 955) * 9, rad: 2.2 + hash(i, 3, 955) * 1.6 + i * .25});
-  drawLayer('casadmg' + n, 30, (G - 26) * 10 + BGO, 372, 290, () => {
+  (m ? layerOf : drawLayer)('casadmg' + n, 30, (G - 26) * 10 + BGO, 372, 290, () => {
   for (let r = G - 23; r < G; r++) for (let c = 7; c < 32; c++) {
     let d = 9; for (const k of CR) d = Math.min(d, Math.hypot((c - k.c) * .9, r - k.r) / k.rad);
     const j = .75 + .5 * hash(c, r, 77);
@@ -1967,6 +1977,7 @@ function casaDmg() {   // 0.5.2: la Casa Rosada del fondo se va rompiendo con ca
   }
   for (const k of CR) { const w = Math.round(k.rad * 1.6), c0 = Math.round(k.c - w / 2); for (let i = 0; i < w; i++) { const hh = 1 + Math.floor(hash(c0 + i, 4, 955) * 2); for (let j = 0; j < hh; j++) cell(c0 + i, G - 1 - j, j ? '#c8bfae' : '#aaa090', .9); } }   // escombros al pie
   });
+  if (m) return;
   const ft = Math.floor(T * 6);   // humo de las últimas explosiones
   CR.slice(-3).forEach((k, q) => { for (let s = 1; s < 18; s++) { const r = Math.round(k.r) - s, w = 1 + (s >> 2); for (let i = 0; i < w; i++) { const c = Math.round(k.c + Math.sin((s + T * 2 + q) * .6) * 1.5) + i - (w >> 1); if (hash(c, r, ft + q) < .3) continue; cell(c, r, '#b9b3b0', Math.max(.12, .6 - s * .025)); } } });
 }
@@ -2423,7 +2434,7 @@ function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tie
   { const dt = Math.min(.1, Math.max(0, T - (DN.lt || T))); DN.lt = T; DN.k = DN.on ? Math.min(1, DN.k + dt / .6) : Math.max(0, DN.k - dt / .6); }
   NP = Math.max(nightAt(S.x), DN.k);   // la parte de 2010 es de noche siempre
   ctx.save(); ctx.translate(0, -PDY);
-  drawScene(); if (REPLAY) drawCasaAnim(); expBack();
+  if (!(expOn() && X.bgk >= 1)) { drawScene(); if (REPLAY) drawCasaAnim(); } expBack();   // 1.6.0: durante la experiencia el fondo celeste tapa todo: no hace falta dibujar la plaza
   const nt = NP >= .5, INK = nt ? '#fff' : '#080a3a';
   const camX = Math.round(expCam()), pX = Math.round(S.x - camX);
   drawGround('plaza', GY + 10, camX, H + PDY + 10, NP);
@@ -3865,6 +3876,7 @@ function csClose() { MP.t0 += T - CS.t0; mode = 'mapa'; ptr = null; MPP.drag = f
 const CS_CARD = [{x: 30, y: 330, w: 160, h: 230}, {x: 212, y: 330, w: 160, h: 230}];
 function csPick(i) {
   if (i === 1 && CAT.lv < 1) { CS.shake = T; return; }   // el capítulo 2 se desbloquea al terminar el 1
+  if (!TUT.done && !REPLAY && !ADMIN && TUT.next == null) { TUT.next = i; resetGame(); info = null; S.jt = 0; ptr = null; mode = 'play'; return; }   // 1.6.0: si la Catedral es lo primero que visitás, antes aprendés a moverte (el mismo tutorial de Plaza de Mayo, una sola vez)
   MP.t0 += T - CS.t0;
   if (i === 0) catOpen(); else c2Open();
 }
@@ -5142,7 +5154,7 @@ function people_count() { let n = 0; for (const y of ORDER) for (const k of NPCY
 function frame(now) {
   edgeColors();
   { const st = srText(); if (st !== srLast) { srLast = st; if (SR) SR.textContent = st; } }
-  { const rd = now - last; if (rd > 0 && rd < 250 && RS > 1 && mode !== 'load') { FPSA += rd; if (++FPSN >= 60) { if (FPSA / FPSN > 38) setRS(1); FPSA = 0; FPSN = 0; } } }   // si en promedio tarda más de 38 ms por cuadro, baja la resolución interna
+  { const rd = now - last; if (T - X.done < 1.5 || T - X.cs < 1.5 || T - GT.t < GT.d + .3) { FPSA = 0; FPSN = 0; } else if (rd > 0 && rd < 250 && RS > 1 && mode !== 'load') { FPSA += rd; if (++FPSN >= 60) { if (FPSA / FPSN > 38) setRS(1); FPSA = 0; FPSN = 0; } } }   // si en promedio tarda más de 38 ms por cuadro, baja la resolución interna
   const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
   { const tg = mode === 'info' ? PDY0 - INFO_DROP : PDY0; PDY += (tg - PDY) * Math.min(1, dt * 9); if (Math.abs(tg - PDY) < .5) PDY = tg; }   // en una conversación la línea baja para dejar lugar a la foto
   update(dt);
@@ -5153,12 +5165,12 @@ function frame(now) {
   if (mode === 'mapa') { mpUpdate(dt); if (MP.out >= 0 && T >= MP.out) mode = 'plaza'; }
   if (mode === 'plaza' && PZ.q && PZ.out < 0 && PZ.back < 0 && T - PZ.t0 >= 1.2) pzGo();
   if (mode === 'plaza') { if (PZ.back >= 0 && T >= PZ.back) { mode = 'mapa'; PZ.back = -1; } else if (PZ.out >= 0 && T >= PZ.out) mode = 'play'; }
-  if (mode === 'play' && PLX.t >= 0 && T >= PLX.t) { mode = 'plaza'; PLX.t = -1; }   // 1.4.2: a la plaza, no al mapa
+  if (mode === 'play' && PLX.t >= 0 && T >= PLX.t) { mode = 'plaza'; PLX.t = -1; if (TUT.next != null) { TUT.next = null; mode = 'catsel'; CS.t0 = T; } }   // 1.4.2: a la plaza, no al mapa
   if (mode === 'end' && END.out >= 0 && T >= END.out) { mode = 'mapa'; END.out = -1; }
   ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false; ctx.translate(0, TOP_OFF);
   gtCheck();
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  if (mode === 'play') { if (PLX.t >= 0) { drawPlaza(); drawOut(outP(PLX.t), drawPlay); } else { drawPlay(); diHud(); dnDraw(); drawCtlHint(); drawHit(); if (S.jt === 0 || FIN.on) finDraw(); if (HIT.rs >= 0) { if (T - HIT.rs > GT_D) HIT.rs = -1; else drawCover(); } } } else if (mode === 'diario') drawDiario(); else if (mode === 'scan') drawScan(); else if (mode === 'cat') { drawCat(); if (T - DI.toast < 5) diToast(); } else if (mode === 'catsel') drawCatSel(); else if (mode === 'salida') drawSalida(); else if (mode === 'zoom') drawZoom(); else if (mode === 'info') drawInfo(); else if (mode === 'load') drawLoad(T - ls); else if (mode === 'ingreso') drawIngreso(); else if (mode === 'login') { if (LOGIN.out < 0) drawLogin(); else { drawAvatar(); drawOut(outP(LOGIN.out), drawLogin); } } else if (mode === 'avatar') { if (AV.out < 0) drawAvatar(); else { drawMap(); drawOut(outP(AV.out), drawAvatar); } } else if (mode === 'mapa') { if (MP.out < 0) { drawMap(); prDraw(); } else { drawPlaza(); drawOut(outP(MP.out), drawMap); } } else if (mode === 'plaza') { if (PZ.back >= 0) { drawMap(); drawOut(outP(PZ.back), drawPlaza); } else if (PZ.out >= 0) { drawPlay(); diHud(); drawOut(outP(PZ.out), drawPlaza); } else { drawPlaza(); } } else if (mode === 'perfil') drawPerfil(); else if (mode === 'nivel') drawNivel(); else if (mode === 'audio') drawAudio(); else if (mode === 'title') drawTitle(); else if (mode === 'end') { if (END.out >= 0) { drawMap(); drawOut(outP(END.out), drawEnd); } else drawEnd(); }
+  if (mode === 'play') { if (PLX.t >= 0) { if (TUT.next != null) drawCatSel(); else drawPlaza(); drawOut(outP(PLX.t), drawPlay); } else { drawPlay(); diHud(); dnDraw(); drawCtlHint(); drawHit(); if (S.jt === 0 || FIN.on) finDraw(); if (HIT.rs >= 0) { if (T - HIT.rs > GT_D) HIT.rs = -1; else drawCover(); } } } else if (mode === 'diario') drawDiario(); else if (mode === 'scan') drawScan(); else if (mode === 'cat') { drawCat(); if (T - DI.toast < 5) diToast(); } else if (mode === 'catsel') drawCatSel(); else if (mode === 'salida') drawSalida(); else if (mode === 'zoom') drawZoom(); else if (mode === 'info') drawInfo(); else if (mode === 'load') drawLoad(T - ls); else if (mode === 'ingreso') drawIngreso(); else if (mode === 'login') { if (LOGIN.out < 0) drawLogin(); else { drawAvatar(); drawOut(outP(LOGIN.out), drawLogin); } } else if (mode === 'avatar') { if (AV.out < 0) drawAvatar(); else { drawMap(); drawOut(outP(AV.out), drawAvatar); } } else if (mode === 'mapa') { if (MP.out < 0) { drawMap(); prDraw(); } else { drawPlaza(); drawOut(outP(MP.out), drawMap); } } else if (mode === 'plaza') { if (PZ.back >= 0) { drawMap(); drawOut(outP(PZ.back), drawPlaza); } else if (PZ.out >= 0) { drawPlay(); diHud(); drawOut(outP(PZ.out), drawPlaza); } else { drawPlaza(); } } else if (mode === 'perfil') drawPerfil(); else if (mode === 'nivel') drawNivel(); else if (mode === 'audio') drawAudio(); else if (mode === 'title') drawTitle(); else if (mode === 'end') { if (END.out >= 0) { drawMap(); drawOut(outP(END.out), drawEnd); } else drawEnd(); }
   gtOverlay(); lvuDraw();
   if (TOP_OFF > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.translate(0, TOP_OFF * RS); ctx.scale(1, -1); ctx.drawImage(cv, 0, TOP_OFF * RS, cv.width, TOP_OFF * RS, 0, 0, cv.width, TOP_OFF * RS); ctx.setTransform(1, 0, 0, 1, 0, 0); }   // la franja de arriba (detrás de la hora) es el borde de la pantalla en espejo
   requestAnimationFrame(frame);

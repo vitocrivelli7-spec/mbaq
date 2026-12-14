@@ -2,4 +2,4 @@
 
 Juego de Plaza de Mayo en un solo archivo HTML. Abrí `index.html` en el navegador.
 
-Versión actual: 1.5.9.
+Versión actual: 1.6.0.
