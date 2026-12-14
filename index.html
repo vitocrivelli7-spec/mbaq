@@ -280,6 +280,18 @@ function eraAt(x) { if (x > TUT_X0) return 'tut'; let b = 0, bd = 1e9; TL.forEac
 const NIGHT_R0 = 260, NIGHT_R1 = 160;   // a más de 260 px de 2010 es de día; a menos de 160 px es de noche completa
 const nightAt = x => Math.max(0, Math.min(1, (NIGHT_R0 - Math.abs(x - POS['2010'])) / (NIGHT_R0 - NIGHT_R1)));
 let NP = 0;   // cuánto de noche hay en este cuadro (0 = día, 1 = noche)
+const DN = {on: false, k: 0, t: -9};   // 1.5.8: el sol / la luna de arriba a la derecha: hacé de noche toda la línea del tiempo
+const DN_SUN = ['.....B.....', '.B...B...B.', '..B.....B..', '....BBB....', '...BBBBB...', 'BB.BBBBB.BB', '...BBBBB...', '....BBB....', '..B.....B..', '.B...B...B.', '.....B.....'];
+const DN_MOON = ['...BBBB....', '.BBBB......', '.BBB.......', 'BBB........', 'BBB........', 'BBB........', 'BBB........', 'BBBB.......', '.BBBBB...BB', '..BBBBBBBB.', '....BBBB...'];
+const DN_BOX = [316, 40, 402, 126];
+function dnTap(p) { if (p.x < DN_BOX[0] || p.y < DN_BOX[1] || p.y > DN_BOX[3] || finArrowK() < .5) return false; DN.on = !DN.on; DN.t = T; return true; }
+function dnDraw() {
+  const a = finArrowK(); if (a <= .01) return;
+  const rows = DN.on ? DN_MOON : DN_SUN, cs = 5, x0 = 335, y0 = 56, pop = clamp01((T - DN.t) / .25), col = DN.on ? '#9fd8ff' : '#2630fc';
+  ctx.save(); ctx.globalAlpha = a * (.55 + .45 * (1 - pop));   // sutil: medio transparente; al tocarlo se marca un instante
+  rows.forEach((r, j) => [...r].forEach((c, i) => { if (c === '.') return; ctx.fillStyle = col; ctx.fillRect(x0 + i * cs, y0 + j * cs, cs, cs); strokeIn(x0 + i * cs, y0 + j * cs, cs, .4, DN.on ? 'rgba(0,0,0,.35)' : 'rgba(0,0,60,.35)'); }));
+  ctx.restore();
+}
 function dayBack(ex) { ex = ex || 0; ctx.fillStyle = LG.BG; ctx.fillRect(0, 0, W, H + ex); ctx.drawImage(gridDayC, 0, 0, W, H); if (ex) ctx.drawImage(gridDayC, 0, 0, W * 2, ex * 2, 0, H, W, ex); }
 // Las épocas viejas se ven en blanco y negro: se dibuja la plaza a color y encima su copia gris (solo donde hay edificios, así el fondo beige no cambia)
 const BGg = {};
@@ -308,7 +320,7 @@ function drawScene() {   // se dibuja con la escena subida PDY px: el fondo se e
   const ex = PDY;
   dayBack(ex); drawBG();
   if (NP <= 0) return;
-  const night = () => { ctx.drawImage(gridC, 0, 0, W, H); ctx.drawImage(gridC, 0, 0, W * 2, ex * 2, 0, H, W, ex); ctx.drawImage(getBG('2010', true), 0, R0 * 10 + BGO, W, (R1 - R0) * 10); };
+  const night = () => { ctx.drawImage(gridC, 0, 0, W, H); ctx.drawImage(gridC, 0, 0, W * 2, ex * 2, 0, H, W, ex); const ny = nightAt(S.x) > 0 || !bgCur ? '2010' : bgCur; if (ny !== 'tut') ctx.drawImage(getBG(ny, true), 0, R0 * 10 + BGO, W, (R1 - R0) * 10); };   // 1.5.8: de noche, la plaza de esa época
   if (NP >= 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H + ex); night(); return; }
   ctx.save(); ctx.beginPath();
   for (let r = 0; r < ROWS + ex / 10; r++) for (let c = 0; c < COLS; c++) if (hash(c, r, 23) < NP) ctx.rect(c * 10 + 1, r * 10, 10, 10);
@@ -438,9 +450,10 @@ function drawOut(p, fn) {
 const GT_D = .7, GT_EDGE = .1;   // 0.5.1: 700 ms
 const GT = {key: null, t: -9, d: .7, snap: null, sm: null, sg: null};
 function gtSample() {   // la pantalla que ya está dibujada (la de llegada), reducida a una celda por cuadradito
+  if (GT.col && T - GT.colT < .12 && T >= GT.colT) return GT.col; GT.colT = T;
   if (!GT.sm) { GT.sm = document.createElement('canvas'); GT.sm.width = COLS; GT.sm.height = ROWS; GT.sg = GT.sm.getContext('2d', {willReadFrequently: true}); }
   GT.sg.imageSmoothingEnabled = true; GT.sg.clearRect(0, 0, COLS, ROWS); GT.sg.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, W / 10, H / 10);
-  return GT.sg.getImageData(0, 0, COLS, ROWS).data;
+  return GT.col = GT.sg.getImageData(0, 0, COLS, ROWS).data;
 }
 function gtFront(p, col) {   // las celdas que están cambiando, de un color plano de la pantalla de llegada
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -456,7 +469,7 @@ function gtKey() {
   return k;
 }
 function gtCheck() {   // antes de borrar: si cambió la pantalla, guarda la que se ve (la de salida)
-  const k = gtKey(); if (k === GT.key) return; const first = GT.key == null, old = GT.key; GT.key = k; GT.d = old === 'cat:1:0' && k === 'cat:1:1' ? .3 : GT_D;   // 0.5.7: al saltar al frontón, más rápido if (first || mode === 'load') return;
+  const k = gtKey(); if (k === GT.key) return; const first = GT.key == null, old = GT.key; GT.key = k; if (old && old.indexOf(':exp') > 0 && old.split(':exp')[0] === k) return;   // 1.5.8 GT.d = old === 'cat:1:0' && k === 'cat:1:1' ? .3 : GT_D;   // 0.5.7: al saltar al frontón, más rápido if (first || mode === 'load') return;
   if (!GT.snap || GT.snap.width !== cv.width || GT.snap.height !== cv.height) { GT.snap = document.createElement('canvas'); GT.snap.width = cv.width; GT.snap.height = cv.height; }
   const g = GT.snap.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(cv, 0, 0); GT.t = T;
 }
@@ -1713,6 +1726,7 @@ function tutUpdate(dt, h, px) {
     if (px >= L.x + lim && S.x < L.x + lim) { S.x = L.x + lim; TUT.bump = T; if (TUT.st === 0) tutGo(1); }
     else if (px <= L.x - lim && S.x > L.x - lim) { S.x = L.x - lim; TUT.bump = T; }
   }
+  if (TUT.st >= 3) { const wall = TUT.guide ? TUT.guide.x + 60 : L.x - lim - 600; if (S.x < wall) { S.x = wall; if (T - TUT.bump > .6) TUT.bump = T; } }   // 1.5.8: no podés seguir de largo: para empezar tenés que hablar con el guía
   if (TUT.st === 2 && S.x < L.x - lim) { tutGo(3); const x0 = S.x - 330; TUT.red = {x: x0, x0, hw: IMG.en_tutred.w * 3, hh: IMG.en_tutred.h * 10 - 10, sp: 190, hold: 0}; }
   const e = TUT.red;
   if (TUT.st === 3 && e) {
@@ -1917,16 +1931,22 @@ function expBack() {   // el fondo de la experiencia: celeste plano con la grill
   const on = !!expOn(), dt = Math.min(.1, Math.max(0, T - (X.bgT || T))); X.bgT = T;
   X.bgk = on ? Math.min(1, X.bgk + dt / .6) : Math.max(0, X.bgk - dt / .6);
   if (X.bgk <= 0) return;
+  if (X.bgk >= 1) { expBack0(); return; }
+  ctx.save(); ctx.beginPath(); const R = Math.ceil((H + PDY) / 10); for (let r = 0; r < R; r++) for (let c = 0; c < COLS; c++) if (hash(c, r, 31) < X.bgk) ctx.rect(c * 10, r * 10, 10, 10); ctx.clip(); expBack0(); ctx.restore();
+}
+function expBack0() {
   const hh = H + PDY;
   ctx.save();
-  if (X.bgk < 1) { ctx.beginPath(); for (let r = 0; r < hh / 10; r++) for (let c = 0; c < COLS; c++) if (hash(c, r, 31) < X.bgk) ctx.rect(c * 10, r * 10, 10, 10); ctx.clip(); }
-  ctx.fillStyle = EXP_BG; ctx.fillRect(0, 0, W, hh);
-  ctx.strokeStyle = 'rgba(38,48,252,.16)'; ctx.lineWidth = .6; ctx.beginPath();
-  for (let x = 0.5; x <= W; x += 10) { ctx.moveTo(x, 0); ctx.lineTo(x, hh); }
-  for (let y = 0.5; y <= hh; y += 10) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-  ctx.stroke();
-  if (X.y) X.ly = X.y; const yy = X.ly || bgCur;
-  { const sv = bgSat; bgSat = satAt(POS[yy]); bgLayer(yy); bgSat = sv; } if (yy === '1955') casaDmg();   // 0.5.4: siempre la plaza del año de la experiencia, aunque camines   // 0.5.3: sobre el celeste, la plaza de esa época (la misma de la línea de tiempo)
+  if (X.y) X.ly = X.y; const yy = X.ly || bgCur, hr = Math.ceil(hh / 10) * 10;
+  drawLayer('xb_' + yy + '_' + hr, 0, 0, W, hr, () => {   // 1.5.8: el fondo quieto de la experiencia se arma una sola vez
+    ctx.fillStyle = EXP_BG; ctx.fillRect(0, 0, W, hr);
+    ctx.strokeStyle = 'rgba(38,48,252,.16)'; ctx.lineWidth = .6; ctx.beginPath();
+    for (let x = 0.5; x <= W; x += 10) { ctx.moveTo(x, 0); ctx.lineTo(x, hr); }
+    for (let y = 0.5; y <= hr; y += 10) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+    { const sv = bgSat; bgSat = satAt(POS[yy]); bgLayer(yy); bgSat = sv; }
+  });
+  if (yy === '1955') casaDmg();   // 0.5.4: siempre la plaza del año de la experiencia, aunque camines   // 0.5.3: sobre el celeste, la plaza de esa época (la misma de la línea de tiempo)
   ctx.restore();
 }
 function casaDmg() {   // 0.5.2: la Casa Rosada del fondo se va rompiendo con cada bomba que cae
@@ -1934,6 +1954,7 @@ function casaDmg() {   // 0.5.2: la Casa Rosada del fondo se va rompiendo con ca
   const G = GR, cell = (c, r, col, a) => { const x = c * 10 + 1, y = r * 10 + BGO; ctx.globalAlpha = a == null ? 1 : a; ctx.fillStyle = col; ctx.fillRect(x, y, 10, 10); ctx.globalAlpha = 1; strokeIn(x, y, 10, .4, 'rgba(0,0,0,.12)'); };
   const CR = [];
   for (let i = 0; i < n; i++) CR.push({c: 8 + hash(i, 1, 955) * 23, r: G - 5 - hash(i, 2, 955) * 9, rad: 2.2 + hash(i, 3, 955) * 1.6 + i * .25});
+  drawLayer('casadmg' + n, 30, (G - 26) * 10 + BGO, 372, 290, () => {
   for (let r = G - 23; r < G; r++) for (let c = 7; c < 32; c++) {
     let d = 9; for (const k of CR) d = Math.min(d, Math.hypot((c - k.c) * .9, r - k.r) / k.rad);
     const j = .75 + .5 * hash(c, r, 77);
@@ -1942,6 +1963,7 @@ function casaDmg() {   // 0.5.2: la Casa Rosada del fondo se va rompiendo con ca
     else if (d * j < 1.15 && hash(c, r, 79) < .45) cell(c, r, '#c98892', .8);      // rajaduras
   }
   for (const k of CR) { const w = Math.round(k.rad * 1.6), c0 = Math.round(k.c - w / 2); for (let i = 0; i < w; i++) { const hh = 1 + Math.floor(hash(c0 + i, 4, 955) * 2); for (let j = 0; j < hh; j++) cell(c0 + i, G - 1 - j, j ? '#c8bfae' : '#aaa090', .9); } }   // escombros al pie
+  });
   const ft = Math.floor(T * 6);   // humo de las últimas explosiones
   CR.slice(-3).forEach((k, q) => { for (let s = 1; s < 18; s++) { const r = Math.round(k.r) - s, w = 1 + (s >> 2); for (let i = 0; i < w; i++) { const c = Math.round(k.c + Math.sin((s + T * 2 + q) * .6) * 1.5) + i - (w >> 1); if (hash(c, r, ft + q) < .3) continue; cell(c, r, '#b9b3b0', Math.max(.12, .6 - s * .025)); } } });
 }
@@ -2083,7 +2105,7 @@ cv.addEventListener('pointerdown', e => {
   if (mode === 'end') { const q = diPt(e); if (END.out >= 0 || T - rev < .8) return; if (q.x < 100 && q.y < 126) { endGo(); return; } if (q.x > 70 && q.x < 332 && q.y > 724 && q.y < 796) endGo(); return; }
   if (mode === 'play' && PLX.t >= 0) return;
   if (mode === 'play' && HIT.t >= 0) { if (T - HIT.t > .8) HIT.go = true; return; }
-  if (mode === 'play') { const p = diPt(e); if (finTap('play', p)) return; if (diIn(p, PLX.box)) { plxGo(); return; } if (diIn(p, DI.hudBox)) { diOpen('play'); return; } if (diIn(p, DI.toastBox)) return;   /* 1.4.9: tocar el aviso de desbloqueo no te lleva a ningún lado */ }
+  if (mode === 'play') { const p = diPt(e); if (finTap('play', p)) return; if (diIn(p, PLX.box)) { plxGo(); return; } if (dnTap(p)) return; if (diIn(p, DI.hudBox)) { diOpen('play'); return; } if (diIn(p, DI.toastBox)) return;   /* 1.4.9: tocar el aviso de desbloqueo no te lleva a ningún lado */ }
   if (mode === 'info' && T - rev > .1) {
     const q = diPt(e);
     if (PV.on) { if (T - PV.t < .25) return; if (PV.plus && diIn(q, PV.plus)) pvSave(); else if (!(PV.box && diIn(q, PV.box))) pvClose(); return; }   // con la foto grande: el + la descarga y tocar afuera de la foto la cierra
@@ -2221,7 +2243,7 @@ function drawCtlHint() {
   const k = clamp01(((S.idle || 0) - 4) / .5); if (k <= 0) return;
   const ink = NP >= .5 ? '#fff' : '#080a3a';
   ctx.save(); ctx.globalAlpha = k * (.5 + .12 * PULSE()); ctx.fillStyle = '#2630fc'; ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = .5;
-  ctlCells(ARR_BACK, 24, 790, false); ctlCells(ARR_BACK, W - 24 - 60, 790, true); ctlCells(CTL_UP, SCX - 25, 780, false);
+  ctlCells(ARR_BACK, 24, 790 + BOTSH, false); ctlCells(ARR_BACK, W - 24 - 60, 790 + BOTSH, true); ctlCells(CTL_UP, SCX - 25, 780 + BOTSH, false);
   ctx.globalAlpha = k * .9;
   ctx.restore();
 }
@@ -2390,11 +2412,13 @@ function plzPanel() {   // como en la Catedral: al pasar a un personaje aparece 
   progDots(ORDER.length, i => S.pa.has(ORDER[i]) || S.seen.has(ORDER[i]), 830); ctx.restore();
 }
 function progDots(n, on, y) {   // la línea de progreso, siempre igual: cuadraditos centrados, azules los que ya pasaste
+  y += BOTSH;   // 1.5.8: pegada al borde de abajo, como la barra
   const x0 = Math.round(SCX - n * 5);
   for (let i = 0; i < n; i++) { const o = on(i); ctx.fillStyle = o ? '#2630fc' : '#ffffff'; ctx.fillRect(x0 + i * 10, y, 10, 10); strokeIn(x0 + i * 10, y, 10, .427, o ? '#161ec9' : '#dfdede'); }
 }
 function drawPlay(inf, zk) {   // inf: la pantalla de info (misma línea del tiempo, sin enemigos ni tu personaje en el medio); zk: el personaje que habla (no se dibuja en su lugar)
-  NP = nightAt(S.x);
+  { const dt = Math.min(.1, Math.max(0, T - (DN.lt || T))); DN.lt = T; DN.k = DN.on ? Math.min(1, DN.k + dt / .6) : Math.max(0, DN.k - dt / .6); }
+  NP = Math.max(nightAt(S.x), DN.k);   // la parte de 2010 es de noche siempre
   ctx.save(); ctx.translate(0, -PDY);
   drawScene(); if (REPLAY) drawCasaAnim(); expBack();
   const nt = NP >= .5, INK = nt ? '#fff' : '#080a3a';
@@ -5040,7 +5064,7 @@ function c3Draw() {
   if (T - C3.tp < 1.1) { const a = T - C3.tp, k = a < .5 ? a / .5 : 1 - (a - .5) / .6; for (let r = 0; r < 88; r++) for (let c = 0; c < 41; c++) if (hash(c, r, 19) < k) { ctx.fillStyle = hash(c, r, 23) < .5 ? '#2c2833' : '#4a3222'; ctx.fillRect(c * 10, r * 10, 10, 10); } }
   if (C3.back && T - C3.back < .5) { const k = 1 - (T - C3.back) / .5; for (let r = 0; r < 88; r++) for (let c = 0; c < 41; c++) if (hash(c, r, 29) < k) { ctx.fillStyle = '#e9e2d6'; ctx.fillRect(c * 10, r * 10, 10, 10); } }
   // controles si te quedás quieto
-  { const k = clamp01((C3.idle - 4) / .5); if (k > 0 && !FIN.on) { ctx.save(); ctx.globalAlpha = k * .55; ctx.fillStyle = '#2630fc'; ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = .5; ctlCells(ARR_BACK, 24, 790, false); ctlCells(ARR_BACK, W - 24 - 60, 790, true); ctlCells(CTL_UP, SCX - 25, 780, false); ctx.restore(); } }
+  { const k = clamp01((C3.idle - 4) / .5); if (k > 0 && !FIN.on) { ctx.save(); ctx.globalAlpha = k * .55; ctx.fillStyle = '#2630fc'; ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = .5; ctlCells(ARR_BACK, 24, 790 + BOTSH, false); ctlCells(ARR_BACK, W - 24 - 60, 790 + BOTSH, true); ctlCells(CTL_UP, SCX - 25, 780 + BOTSH, false); ctx.restore(); } }
   progDots(C3_ST.length + C3_NPC.length, i => i < C3_ST.length ? C3.sn.has(i) : C3.tk.has(C3_NPC[i - C3_ST.length].k), 850);
   fgDraw(fgArrow(false, '#2630fc'), 17, 69);   // la flecha de volver, siempre
 }
@@ -5131,7 +5155,7 @@ function frame(now) {
   ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false; ctx.translate(0, TOP_OFF);
   gtCheck();
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  if (mode === 'play') { if (PLX.t >= 0) { drawPlaza(); drawOut(outP(PLX.t), drawPlay); } else { drawPlay(); diHud(); drawCtlHint(); drawHit(); if (S.jt === 0 || FIN.on) finDraw(); if (HIT.rs >= 0) { if (T - HIT.rs > GT_D) HIT.rs = -1; else drawCover(); } } } else if (mode === 'diario') drawDiario(); else if (mode === 'scan') drawScan(); else if (mode === 'cat') { drawCat(); if (T - DI.toast < 5) diToast(); } else if (mode === 'catsel') drawCatSel(); else if (mode === 'salida') drawSalida(); else if (mode === 'zoom') drawZoom(); else if (mode === 'info') drawInfo(); else if (mode === 'load') drawLoad(T - ls); else if (mode === 'ingreso') drawIngreso(); else if (mode === 'login') { if (LOGIN.out < 0) drawLogin(); else { drawAvatar(); drawOut(outP(LOGIN.out), drawLogin); } } else if (mode === 'avatar') { if (AV.out < 0) drawAvatar(); else { drawMap(); drawOut(outP(AV.out), drawAvatar); } } else if (mode === 'mapa') { if (MP.out < 0) { drawMap(); prDraw(); } else { drawPlaza(); drawOut(outP(MP.out), drawMap); } } else if (mode === 'plaza') { if (PZ.back >= 0) { drawMap(); drawOut(outP(PZ.back), drawPlaza); } else if (PZ.out >= 0) { drawPlay(); diHud(); drawOut(outP(PZ.out), drawPlaza); } else { drawPlaza(); } } else if (mode === 'perfil') drawPerfil(); else if (mode === 'nivel') drawNivel(); else if (mode === 'audio') drawAudio(); else if (mode === 'title') drawTitle(); else if (mode === 'end') { if (END.out >= 0) { drawMap(); drawOut(outP(END.out), drawEnd); } else drawEnd(); }
+  if (mode === 'play') { if (PLX.t >= 0) { drawPlaza(); drawOut(outP(PLX.t), drawPlay); } else { drawPlay(); diHud(); dnDraw(); drawCtlHint(); drawHit(); if (S.jt === 0 || FIN.on) finDraw(); if (HIT.rs >= 0) { if (T - HIT.rs > GT_D) HIT.rs = -1; else drawCover(); } } } else if (mode === 'diario') drawDiario(); else if (mode === 'scan') drawScan(); else if (mode === 'cat') { drawCat(); if (T - DI.toast < 5) diToast(); } else if (mode === 'catsel') drawCatSel(); else if (mode === 'salida') drawSalida(); else if (mode === 'zoom') drawZoom(); else if (mode === 'info') drawInfo(); else if (mode === 'load') drawLoad(T - ls); else if (mode === 'ingreso') drawIngreso(); else if (mode === 'login') { if (LOGIN.out < 0) drawLogin(); else { drawAvatar(); drawOut(outP(LOGIN.out), drawLogin); } } else if (mode === 'avatar') { if (AV.out < 0) drawAvatar(); else { drawMap(); drawOut(outP(AV.out), drawAvatar); } } else if (mode === 'mapa') { if (MP.out < 0) { drawMap(); prDraw(); } else { drawPlaza(); drawOut(outP(MP.out), drawMap); } } else if (mode === 'plaza') { if (PZ.back >= 0) { drawMap(); drawOut(outP(PZ.back), drawPlaza); } else if (PZ.out >= 0) { drawPlay(); diHud(); drawOut(outP(PZ.out), drawPlaza); } else { drawPlaza(); } } else if (mode === 'perfil') drawPerfil(); else if (mode === 'nivel') drawNivel(); else if (mode === 'audio') drawAudio(); else if (mode === 'title') drawTitle(); else if (mode === 'end') { if (END.out >= 0) { drawMap(); drawOut(outP(END.out), drawEnd); } else drawEnd(); }
   gtOverlay(); lvuDraw();
   if (TOP_OFF > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.translate(0, TOP_OFF * RS); ctx.scale(1, -1); ctx.drawImage(cv, 0, TOP_OFF * RS, cv.width, TOP_OFF * RS, 0, 0, cv.width, TOP_OFF * RS); ctx.setTransform(1, 0, 0, 1, 0, 0); }   // la franja de arriba (detrás de la hora) es el borde de la pantalla en espejo
   requestAnimationFrame(frame);
