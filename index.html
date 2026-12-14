@@ -65,6 +65,7 @@ function fit() {
   const sat = window.__SAT != null ? window.__SAT : ((document.getElementById('sa') || {}).offsetHeight || 0), vTop = -top / s, vBot = (h - top) / s;
   TOP_OFF = sat > 20 ? Math.max(0, Math.round((sat + 50) / s + vTop - 63)) : 0;
   BOT_OFF = Math.min(0, Math.round(vBot - H)); BOTSH = BOT_OFF - TOP_OFF;
+  try { DI_PB = 690 + Math.round(BOTSH / 10) * 10; } catch (_) {}
   try { if (NM.style.left && mode === 'login') nmPlace(); } catch (_) {}
 }
 addEventListener('resize', fit); setTimeout(fit, 300); setTimeout(fit, 1200); addEventListener('orientationchange', () => setTimeout(fit, 200)); if (window.visualViewport) visualViewport.addEventListener('resize', fit); fit();
@@ -787,7 +788,7 @@ function pfWave(a) {   // los dos cuadros del saludo, armados con las mismas cel
   return a.wave = [mk(A), mk(B)];
 }
 const PF_TOP = 560, PF_ROW = 165, PF_CX = [72, 201, 330];
-const pfMax = () => Math.max(0, 600 + Math.ceil(pfList().length / 3) * PF_ROW - H + 10);
+const pfMax = () => Math.max(0, 600 + Math.ceil(pfList().length / 3) * PF_ROW - H - BOTSH + 10);
 function drawPerfil() {
   if (!PF.drag && PF.vy) { PF.sy += PF.vy / 60; PF.vy *= .9; if (Math.abs(PF.vy) < 5) PF.vy = 0; }
   PF.sy = Math.max(0, Math.min(pfMax(), PF.sy));
@@ -862,7 +863,7 @@ function lvLock(x, y, s, col) {   // candadito de píxeles
   ctx.fillStyle = col; R.forEach((row, r) => { for (let c = 0; c < 5; c++) if (row[c] === 'K') ctx.fillRect(x + c * s, y + r * s, s, s); });
 }
 const LV_TOP = 670, LV_ROW = 146, LV_CH = 130;
-const lvMax = () => Math.max(0, LV_TOP + LV_BEN.length * LV_ROW + 20 - H);
+const lvMax = () => Math.max(0, LV_TOP + LV_BEN.length * LV_ROW + 20 - H - BOTSH);
 // 1.0.5: aviso de logro: aparece solo cuando un nivel desbloquea un beneficio (no en cada nivel)
 const LVU = {seen: 1, q: [], cur: null, t: 0};
 function lvuCheck() {
@@ -3158,7 +3159,8 @@ const DI = {pts: new Map(), pinch: null, page: 0, pgT: -9, pgDir: 0, cat: 'per',
   badges: new Set(), clues: new Set(), sec: 'menu', menuBtns: [], toast: -9, toastYear: null, toastKey: null, toastBox: null, hudBox: null, endBox: null, msg: '', msgT: -9, cap: false, lastP: null};
 const DI_COLS = ['#1f2fd0', '#111111', '#d6282f', '#1f8a4c', '#e08a00'];
 const DI_PAPER = '#efe9e4', DI_BAND = '#bde0f6', DI_INK = '#1f2fd0', DI_CARD = '#fffdf7', DI_GREY = '#625f5c';
-const DI_PT = 172, DI_PB = 690;   // 0.8.6: la hoja termina arriba del número de página (es el límite para escribir)   // la hoja va de DI_PT a DI_PB
+const DI_PT = 172; let DI_PB = 690;   // 1.6.1: con la app en pantalla de inicio la hoja termina más arriba (DI_PB = 690 + BOTSH)
+   // 0.8.6: la hoja termina arriba del número de página (es el límite para escribir)   // la hoja va de DI_PT a DI_PB
 const DI_Q = [[252, 71.7], [262, 71.7], [262, 81.7], [272, 71.7], [326.5, 71.7], [336.5, 71.7], [392, 71.7], [392, 81.7], [0, 71.7], [10, 71.7], [0, 81.7], [102.3, 71.7], [112.3, 81.7], [179.3, 71.7]];
 const DI_KEY = 'mbaq-diario-v1';
 // 0.7.6: los personajes del perfil se desbloquean con su propio registro (empieza vacío), solo al hablar con cada uno
@@ -3391,7 +3393,7 @@ function drawDiaryMenu() {   // el diario por dentro: dos caminos, las pistas qu
   DI.menuBtns = [[31, 357, 191, 517, 'pistas'], [211, 357, 371, 517, 'notas']];
   dockDraw('diary');
 }
-const PI_N = 12, PI_ROW = 160, PI_MAX = () => Math.max(0, Math.ceil(PI_N / 3) * PI_ROW + 40 - (770 - 214));
+const PI_N = 12, PI_ROW = 160, PI_MAX = () => Math.max(0, Math.ceil(PI_N / 3) * PI_ROW + 40 - (770 + BOTSH - 214));
 function drawPistas() {   // las pistas que fuiste encontrando
   ctx.fillStyle = DI_PAPER; ctx.fillRect(0, 0, W, H); fgTop(); xCross();
   ytxtX('Pistas', SCX, 172, 46, '#080a3a', 'center');
@@ -3412,7 +3414,7 @@ function drawPistas() {   // las pistas que fuiste encontrando
 }
 function diaryTap(p) {
   if (DI.sec === 'pistas' && p.x < 100 && p.y < 126) { if (DI.direct) { DI.direct = false; diClose(); } else DI.sec = 'menu'; return; }   // 1.4.3: si entraste tocando la pista del mapa, volvés al mapa
-  if (DI.sec === 'pistas' && p.y > 214 && p.y < 770) { for (const b of DI.pistaBoxes || []) if (diIn(p, b)) { scnView('diario', Math.max(0, SC_CLUES.findIndex(c => DI.clues.has(c.id))), b[5] >= 3 ? b[4] : false); return; }
+  if (DI.sec === 'pistas' && p.y > 214 && p.y < 770 + BOTSH) { for (const b of DI.pistaBoxes || []) if (diIn(p, b)) { scnView('diario', Math.max(0, SC_CLUES.findIndex(c => DI.clues.has(c.id))), b[5] >= 3 ? b[4] : false); return; }
     for (let i = 0; i < PI_N; i++) { const cx = PF_CX[i % 3], y = 230 + Math.floor(i / 3) * PI_ROW - (DI.psy || 0); if (p.x >= cx - 50 && p.x <= cx + 50 && p.y >= y - 6 && p.y <= y + 140) { SHK['pi' + i] = T; return; } } }   // las desconocidas se sacuden
   const k = dockTap('diary', p);
   if (k === 'map') { diClose(); return; }
@@ -3482,10 +3484,10 @@ function drawDiario() {
     diIcon('undo', x, Math.round(y0 + FG_BS + g), 4, false, diUndo);
     diIcon('save', x, Math.round(y0 + (FG_BS + g) * 2), 4, false, diShare); }
   // y abajo, centrados y del mismo tamaño, los tres grupos de la bandeja: personas, edificios y sellos
-  { const ty = 726, g = 18, x0 = Math.round(SCX - (FG_BS * 3 + g * 2) / 2);
+  { const ty = 726 + DI_PB - 690, g = 18, x0 = Math.round(SCX - (FG_BS * 3 + g * 2) / 2);
     ['per', 'edi', 'sel'].forEach((c, i) => diIcon(c, Math.round(x0 + (FG_BS + g) * i), ty, c === 'sel' ? 3.6 : 4, DI.cat === c, () => { DI.cat = c; DI.trayX = 0; })); }
   // bandeja de recuerdos
-  const list = diTray(), ty0 = 790, cw = 66, step = 74, TX = 12, maxS = Math.max(0, TX + list.length * step + 14 - W);
+  const list = diTray(), ty0 = 790 + DI_PB - 690, cw = 66, step = 74, TX = 12, maxS = Math.max(0, TX + list.length * step + 14 - W);
   DI.trayX = diCl(DI.trayX, 0, maxS);
   ctx.fillStyle = 'rgba(0,0,0,.06)'; ctx.fillRect(0, ty0 - 4, W, H - ty0 + 4);
   ctx.save(); ctx.beginPath(); ctx.rect(TX - 4, ty0 - 4, W, H - ty0 + 4); ctx.clip();
@@ -3506,7 +3508,7 @@ function drawDiario() {
   // los dos grupos de la bandeja: personas y edificios
 
   DI.ui.push({b: [TX - 4, ty0 - 4, W, H], drag: 'tray'});
-  if (T - DI.msgT < 3 && DI.msg) { ctx.fillStyle = '#111'; ctx.fillRect(SCX - 120, 690, 240, 28); txt(DI.msg, SCX, 709, 12, '#fff', 700); }
+  if (T - DI.msgT < 3 && DI.msg) { ctx.fillStyle = '#111'; ctx.fillRect(SCX - 120, DI_PB, 240, 28); txt(DI.msg, SCX, DI_PB + 19, 12, '#fff', 700); }
 }
 function diDown(p) {
   DI.drag = null; DI.lastP = p;
