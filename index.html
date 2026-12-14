@@ -498,29 +498,36 @@ Object.assign(NM.style, {position: 'fixed', left: '50%', top: '55%', width: '1px
 NM.addEventListener('input', () => { LOGIN.name = NM.value.replace(/\s+/g, ' ').replace(/^\s/, '').slice(0, 14); if (NM.value !== LOGIN.name) NM.value = LOGIN.name; });
 NM.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (mode === 'perfil') { pfCommit(); NM.blur(); } else loginNext(); } });
 NM.addEventListener('blur', () => { if (mode === 'perfil') pfCommit(); });
+NM.addEventListener('focus', () => { if (mode === 'perfil' && !PF.edit) { NM.value = PLAYER_NAME; LOGIN.name = PLAYER_NAME; PF.edit = true; } });   // 1.5.4: al tocar el nombre en el perfil, lo editás
+function nmPlace(x, y, w, h) {   // 1.5.3: el campo de texto (invisible) va justo encima de la línea del nombre: el teclado se abre de forma nativa, sin parpadear
+  const r = cv.getBoundingClientRect(), k = r.width / W;
+  if (x == null) { x = 30; y = 200; w = 342; h = 180; }
+  Object.assign(NM.style, {left: (r.left + x * k) + 'px', top: (r.top + y * k) + 'px', width: (w * k) + 'px', height: (h * k) + 'px', zIndex: '10', fontSize: '16px'});
+}
+function nmHide() { Object.assign(NM.style, {left: '50%', top: '55%', width: '1px', height: '1px', zIndex: '-1'}); }
 let PLAYER_NAME = '';
 function loginNext() {
   const nm = LOGIN.name.trim(); if (!nm) { LOGIN.shake = T; try { NM.focus(); } catch (_) {} return; }
-  PLAYER_NAME = nm; if (nm === 'Papoi') adminOn(); try { NM.blur(); } catch (_) {}
+  PLAYER_NAME = nm; if (nm === 'Papoi') adminOn(); try { NM.blur(); } catch (_) {} nmHide();
   LOGIN.out = T; AV.t0 = T; AV.out = -1;
 }
 function loginTap(pt) {
   if (T - LOGIN.t0 < .3 || LOGIN.out >= 0) return;
-  if (pt && pt.x >= 165 && pt.x <= 270 && pt.y >= 762 && pt.y <= 850) { loginNext(); return; }   // la flecha: a la próxima pantalla
-  try { NM.focus(); } catch (_) {}   // tocar la línea (o cualquier lugar) abre el teclado
+  if (pt && pt.x >= 150 && pt.x <= 270 && pt.y >= 394 && pt.y <= 482) { loginNext(); return; }   // la flecha: a la próxima pantalla
+  if (!pt) { try { NM.focus(); } catch (_) {} }   // 1.5.3: el campo se toca directo (el input está encima); el resto de la pantalla no hace parpadear el teclado
 }
 function drawLogin() {
   dayBack();   // la grilla suave de fondo, como en el diario
-  txt('Escribí tu nombre:', SCX, 430, 24, '#000', 400);
+  txt('Escribí tu nombre:', SCX, 240, 24, '#000', 400); nmPlace();   // 1.5.3: más arriba, para que el teclado no lo tape
   const nm = LOGIN.name, sh = T - LOGIN.shake < .35 ? Math.round(Math.sin((T - LOGIN.shake) * 60) * 5) : 0;
   let fs = 44, w = 0;
-  if (nm) { ctx.font = YF(fs); w = ctx.measureText(nm).width; if (w > 270) { fs = Math.floor(fs * 270 / w); ctx.font = YF(fs); w = ctx.measureText(nm).width; } ytxtX(nm, SCX + sh, 528, fs, '#2630fc', 'center'); }
-  if (document.activeElement === NM && Math.floor(T * 2.5) % 2 === 0) { ctx.fillStyle = '#2630fc'; ctx.fillRect(Math.round(SCX + w / 2 + (nm ? 4 : -1)) + sh, 494, 3, 40); }
+  if (nm) { ctx.font = YF(fs); w = ctx.measureText(nm).width; if (w > 270) { fs = Math.floor(fs * 270 / w); ctx.font = YF(fs); w = ctx.measureText(nm).width; } ytxtX(nm, SCX + sh, 338, fs, '#2630fc', 'center'); }
+  if (document.activeElement === NM && Math.floor(T * 2.5) % 2 === 0) { ctx.fillStyle = '#2630fc'; ctx.fillRect(Math.round(SCX + w / 2 + (nm ? 4 : -1)) + sh, 304, 3, 40); }
   { const on = !!nm; if (LOGIN.lineOn !== on) { if (LOGIN.lineOn !== undefined) LOGIN.lineT = T; LOGIN.lineOn = on; } }
   const lp = clamp01((T - (LOGIN.lineT || -9)) / .8);   // 0.8.0: el azul entra (y sale) cuadradito por cuadradito en 800 ms
-  for (let x = 62; x < 342; x += 6) { const hb = hash(x, 5, 77) < lp; ctx.fillStyle = (LOGIN.lineOn ? hb : !hb) ? '#2630fc' : '#8d8d8d'; ctx.fillRect(x + sh, 545, 6, 6); strokeIn(x + sh, 545, 6, .4, 'rgba(0,0,0,.35)'); }   // la línea donde va tu nombre
+  for (let x = 62; x < 342; x += 6) { const hb = hash(x, 5, 77) < lp; ctx.fillStyle = (LOGIN.lineOn ? hb : !hb) ? '#2630fc' : '#8d8d8d'; ctx.fillRect(x + sh, 355, 6, 6); strokeIn(x + sh, 355, 6, .4, 'rgba(0,0,0,.35)'); }   // la línea donde va tu nombre
   const ok = !!nm.trim(), nudge = ok ? (Math.floor(T * 2.2) % 2) * 4 : 0, dy = T - LOGIN.out < .15 ? 2 : 0;
-  fgDraw(fgArrow(true, ok ? '#2630fc' : '#b7bdee'), 177 + nudge, 778 + dy);
+  fgDraw(fgArrow(true, ok ? '#2630fc' : '#b7bdee'), 177 + nudge, 410 + dy);   // 1.5.3: la flecha, debajo de la línea (a la vista con el teclado abierto)
 }
 // ===== Elección de personaje (pantallas "ELECCIÓN DE AVATAR" del Figma) =====
 const AVATARS = [
@@ -711,7 +718,7 @@ function pfView() { const L = pfList(), g = it => it.id === 'admin' ? -1 : it.id
 const SHK = {};
 const shk = k => { const a = T - (SHK[k] == null ? -9 : SHK[k]); return a >= 0 && a < .35 ? Math.round(Math.sin(a * 55) * 4 * (1 - a / .35)) : 0; };
 function pfOpen() { PF.from = mode === 'nivel' ? 'nivel' : 'mapa'; pfList(); PF.t0 = T; PF.sy = 0; PF.vy = 0; PF.drag = null; PF.edit = false; mode = 'perfil'; ptr = null; MPP.drag = false; MPP.tx = null; MPP.mv = false; }
-function pfClose() { pfCommit(); try { NM.blur(); } catch (_) {} mode = PF.from || 'mapa'; ptr = null; if (mode === 'nivel') LV.t0 = T; }
+function pfClose() { pfCommit(); try { NM.blur(); } catch (_) {} nmHide(); mode = PF.from || 'mapa'; ptr = null; if (mode === 'nivel') LV.t0 = T; }
 function pfCommit() { if (PF.edit) { PLAYER_NAME = LOGIN.name.trim() || PLAYER_NAME; PF.edit = false; } }
 function pfPick(it) {
   if (PF.sel === it.id) return; PF.prev = PF.sel; PF.sel = it.id; PF.selT = T;
@@ -741,7 +748,7 @@ const pfMax = () => Math.max(0, 600 + Math.ceil(pfList().length / 3) * PF_ROW - 
 function drawPerfil() {
   if (!PF.drag && PF.vy) { PF.sy += PF.vy / 60; PF.vy *= .9; if (Math.abs(PF.vy) < 5) PF.vy = 0; }
   PF.sy = Math.max(0, Math.min(pfMax(), PF.sy));
-  dayBack(); xCross();
+  dayBack(); xCross(); nmPlace(100, 52, 202, 76);   // 1.5.4: tocar el nombre abre el teclado de forma nativa
   const nm = PF.edit ? LOGIN.name : PLAYER_NAME;
   let fs = 34; ctx.font = YF(fs); let w = ctx.measureText(nm).width; if (w > 220) { fs = Math.floor(fs * 220 / w); ctx.font = YF(fs); w = ctx.measureText(nm).width; }
   ytxtX(nm, SCX, 96, fs, '#2630fc', 'center');   // 1.0.2: más abajo, alineado con la flecha, para que no lo tape la cámara del iPhone
